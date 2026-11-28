@@ -85,19 +85,44 @@ function Get-ExePath($p) {
 # on and often show nothing recognisable alone. When the store has no logo, the header image (which has the title
 # in it) is used instead. Downloads are kept in %LOCALAPPDATA%\ResMon\art, so each game is fetched once.
 # Returns @{ Hero; Logo; Whole } (Whole: show the hero uncropped), or $null.
+$cache = Join-Path $env:LOCALAPPDATA 'ResMon\art'
+$cdnBase = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps'
+
+# the first of the urls that downloads (into dst, kept as a cache: an existing dst is used as it is), or $null
+function Get-File([string[]]$urls, [string]$dst) {
+  if (Test-Path $dst) { return $dst }
+  New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+  foreach ($u in $urls) {
+    try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 $u -OutFile $dst; if ((Get-Item $dst).Length -gt 1000) { return $dst } } catch { }
+  }
+  Remove-Item $dst -Force -ErrorAction SilentlyContinue; return $null
+}
+
+# Is a logo plain black (or near it)? Steam's library cache holds a black-only logo for some games (MTG Arena),
+# which all but vanishes on the dark banner; the store's own logo is in colour.
+function Test-DarkLogo([string]$path) {
+  $b = [System.Drawing.Bitmap]::FromFile($path)
+  try {
+    $n = 0; $spread = 0; $light = 0
+    $sx = [math]::Max(1, [int]($b.Width / 160)); $sy = [math]::Max(1, [int]($b.Height / 90))
+    for ($y = 0; $y -lt $b.Height; $y += $sy) {
+      for ($x = 0; $x -lt $b.Width; $x += $sx) {
+        $c = $b.GetPixel($x, $y)
+        if ($c.A -gt 200) {
+          $hi = [math]::Max($c.R, [math]::Max($c.G, $c.B)); $lo = [math]::Min($c.R, [math]::Min($c.G, $c.B))
+          $n++; $spread += $hi - $lo; $light += ($c.R + $c.G + $c.B) / 3
+        }
+      }
+    }
+    return $n -gt 0 -and $spread / $n -lt 8 -and $light / $n -lt 60
+  } finally { $b.Dispose() }
+}
+
 function Get-StoreArt([string]$name) {
-  $cache = Join-Path $env:LOCALAPPDATA 'ResMon\art'
   New-Item -ItemType Directory -Force $cache | Out-Null
   $norm = { param($s) ($s.ToLower() -replace '[^a-z0-9]', '') }
   $key = & $norm $name
   if (-not $key) { return $null }
-  function Get-File([string[]]$urls, [string]$dst) {
-    if (Test-Path $dst) { return $dst }
-    foreach ($u in $urls) {
-      try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 $u -OutFile $dst; if ((Get-Item $dst).Length -gt 1000) { return $dst } } catch { }
-    }
-    Remove-Item $dst -Force -ErrorAction SilentlyContinue; return $null
-  }
   # the app id: from an earlier download, or the store's search
   $hit = Get-ChildItem $cache -Filter "$key-*" | Select-Object -First 1
   if ($hit) { $id = ($hit.BaseName -split '-')[1] }
@@ -107,7 +132,7 @@ function Get-StoreArt([string]$name) {
     if (-not $item) { return $null }
     $id = $item.id
   }
-  $cdn = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/$id"
+  $cdn = "$cdnBase/$id"
   $logo = $null
   if (-not (Test-Path "$cache\$key-$id.nologo")) {
     $logo = Get-File @("$cdn/logo_2x.png", "$cdn/logo.png") "$cache\$key-$id-logo.png"
@@ -230,6 +255,11 @@ if ($appid) {
   $hsrc = Find-Art @('library_hero.jpg', 'library_header.jpg', 'header.jpg', 'library_capsule.jpg')
   if ($hsrc -and (Save-Image $hsrc "$Out\art_${appid}_hero.png" $Hero $true)) { $info.GAME_HERO = "$Out\art_${appid}_hero.png" }
   $lsrc = Find-Art @('logo.png')
+  # a black-only logo (see Test-DarkLogo): the store's logo for the game instead, if that one has colour
+  if ($lsrc -and (Test-DarkLogo $lsrc)) {
+    $slogo = Get-File @("$cdnBase/$appid/logo_2x.png", "$cdnBase/$appid/logo.png") "$cache\appid-$appid-logo.png"
+    if ($slogo -and -not (Test-DarkLogo $slogo)) { $lsrc = $slogo }
+  }
   if ($lsrc -and (Save-Image $lsrc "$Out\art_${appid}_logo.png" $Logo $false)) { $info.GAME_LOGO = "$Out\art_${appid}_logo.png" }
 }
 
