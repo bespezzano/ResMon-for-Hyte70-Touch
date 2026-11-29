@@ -965,6 +965,19 @@ RegExpSubstitute=1
 Substitute="^[^:]*:\\s*([^:]+?)\\s*(:.*)?$":"\\1"
 """)
                 src = f"MeasureName=m_{key}\n"
+            elif key in ("DOWNSPEED", "UPSPEED", "DOWNSPEED_UNIT", "UPSPEED_UNIT"):
+                # a network rate (HWiNFO gives KB/s) shown in KB/s, MB/s or GB/s: the next unit from 10000 of one;
+                # one decimal below 100 once scaled. <KEY>_UNIT is its unit. Charts keep the KB/s value.
+                base = key.replace("_UNIT", "")
+                mv = need(base)
+                if not any(m_.startswith(f"[{mv}_s]") for m_ in measures):
+                    measures.append(
+                        f"[{mv}_s]\nMeasure=Calc\nFormula={mv} < 10000 ? Round({mv}) : ({mv} < 10240000 ? {mv} / 1024 : {mv} / 1048576)\n"
+                        f"[{mv}_v]\nMeasure=Calc\nFormula={mv}_s < 100 ? Round({mv}_s, 1) : Round({mv}_s)\n"
+                        'RegExpSubstitute=1\nSubstitute="\\.0$":""\n'
+                        f"[{mv}_u]\nMeasure=Calc\nFormula={mv} < 10000 ? 0 : ({mv} < 10240000 ? 1 : 2)\n"
+                        'RegExpSubstitute=1\nSubstitute="^0$":"KB/s","^1$":"MB/s","^2$":"GB/s"\n')
+                src = f"MeasureName={mv}_u\n" if key.endswith("_UNIT") else f"MeasureName={mv}_v\nNumOfDecimals=1\n"
             else:
                 mv = need(key)
                 if key.endswith("TEMP") or key == "GPUHOTSPOT":
