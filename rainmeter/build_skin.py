@@ -1277,6 +1277,69 @@ W={ga:.1f}
 H={ga:.1f}
 LeftMouseUpAction=[!SetVariable SwipeOn 0][!WriteKeyValue Variables SettingsReturn "{name}" "{settings_rt()}"][!ActivateConfig "#CURRENTCONFIG#" "Settings.ini"]
 """)
+        # monitor input buttons, left of the dots (e.g. PC / LAPTOP): switch the monitor's input through Home
+        # Assistant. Hidden unless %LOCALAPPDATA%\ResMon\monitor-input.ini exists; monitor.lua labels, places and
+        # lights them, monitorinput.ps1 does the switching (both document the setup file)
+        for f in ("monitor.lua", "monitorinput.ps1"):
+            copy_res(f, out)
+        slots, bh, ta = 3, 60 * scale, 110 * scale
+        variables["monW"] = f"{150 * scale:.1f}"
+        measures.append(f"""[mMonitor]
+Measure=Script
+ScriptFile=#CURRENTPATH#res\\monitor.lua
+Slots={slots}
+Right={cx0 - r_dot - 50 * scale:.1f}
+W={150 * scale:.1f}
+Gap={16 * scale:.1f}
+Run=mMonRun
+Script=#CURRENTPATH#res\\monitorinput.ps1
+
+[mMonRun]
+Measure=Plugin
+Plugin=RunCommand
+Program=powershell.exe
+Parameter=
+State=Hide
+OutputType=ANSI
+""")
+        for i in range(1, slots + 1):
+            variables[f"monFill{i}"], variables[f"monStroke{i}"], variables[f"monText{i}"] = \
+                "0,0,0,1", "58,74,98,255", "150,165,188,255"
+            buttons.append(f"""[monBg{i}]
+Meter=Shape
+X=0
+Y={cy - bh / 2:.1f}
+Shape=Rectangle 1,1,(#monW#-2),{bh - 2:.1f},{bh / 2 - 1:.1f} | Fill Color #monFill{i}# | StrokeWidth {2 * scale:.2f} | Stroke Color #monStroke{i}#
+AntiAlias=1
+DynamicVariables=1
+Group=MonInput
+Hidden=1
+
+[monTx{i}]
+Meter=String
+X=0
+Y={cy:.1f}
+StringAlign=CenterCenter
+FontFace=Bahnschrift
+FontWeight=600
+FontSize={24 * scale * PT:.2f}
+FontColor=#monText{i}#
+AntiAlias=1
+DynamicVariables=1
+Group=MonInput
+Hidden=1
+
+[monTap{i}]
+Meter=Image
+SolidColor=0,0,0,1
+X=0
+Y={cy - ta / 2:.1f}
+W={150 * scale:.1f}
+H={ta:.1f}
+Group=MonInput
+Hidden=1
+LeftMouseUpAction=[!SetVariable SwipeOn 0][!CommandMeasure mMonitor "Tap({i})"]
+""")
 
     if np_ or buttons:
         # now playing: nowplaying.ps1 reads Windows' media controls into res\np\np.txt while this page is shown;
