@@ -1,16 +1,17 @@
--- monitor.lua: the monitor input buttons beside the page dots (e.g. LAPTOP left of the dots, PC right of the settings
--- gear). monitorinput.ps1 switches the input through Home Assistant; this shows one button per input in its setup file
+-- monitor.lua: the monitor input buttons either side of the page dots (e.g. LAPTOP left of the dots, PC right of
+-- them). monitorinput.ps1 switches the input through Home Assistant; this shows one button per input in its setup file
 -- (%LOCALAPPDATA%\ResMon\monitor-input.ini, in order), lit for the input the buttons last chose, and hides them all
 -- when there's no setup file. Each button has an icon (Icon=laptop or monitor in its section; by default laptop when
 -- the name says so) and its name.
 -- Options: Slots (button meters monBg<i> / monIc<i> / monTx<i> / monTap<i>), Left0 / Left1 (the area left of the dots)
--- and Right0 / Right1 (right of the gear), W (a button's widest), Gap, IconW, IconGap (skin px), Icons (the folder
+-- and Right0 / Right1 (right of them), W (a button's widest), Gap, IconW, IconGap (skin px), Icons (the folder
 -- with icon_<name>.png), Run (the RunCommand measure), Script (monitorinput.ps1).
--- the dark theme's colours and the light one's (settings: DarkTheme), as in settings.lua
-local ON = { [1] = '61,224,255,255', [0] = '0,163,194,255' }
-local OFF = { [1] = '58,74,98,255', [0] = '150,165,188,255' }
-local TXT_ON = { [1] = '10,14,22,255', [0] = '255,255,255,255' }
-local TXT_OFF = { [1] = '150,165,188,255', [0] = '70,84,108,255' }
+-- the dark theme's colours and the light one's (settings: DarkTheme): white like the page dots (black in the light
+-- theme). Lit: filled; off: a faint outline; switching: a full outline.
+local ON = { [1] = '255,255,255,255', [0] = '0,0,0,255' }
+local OFF = { [1] = '255,255,255,80', [0] = '0,0,0,80' }
+local TXT_ON = { [1] = '0,0,0,255', [0] = '255,255,255,255' }
+local TXT_OFF = { [1] = '255,255,255,200', [0] = '0,0,0,200' }
 local BAD = '255,77,77,255'
 
 local function num(k) return tonumber(SELF:GetOption(k)) or 0 end
@@ -32,7 +33,7 @@ local function fresh(mark, secs)
   return nil
 end
 
--- places n buttons in the area a..b: as wide as W allows, the group against the side nearest the dots (toward = 1:
+-- places n buttons in the area a..b: as wide as W allows, the group against one end (toward = 1:
 -- the right end, 0: the left end)
 local function row(first, n, a, b, toward)
   if n == 0 then return end
@@ -65,12 +66,12 @@ function Initialize()
     end
     f:close()
   end
-  -- the first half left of the dots, the rest right of the gear
+  -- the first half left of the dots, the rest right of them, toward the screen's edges
   local n = #NAMES
   local nl = math.ceil(n / 2)
   POS = {}
-  row(1, nl, num('Left0'), num('Left1'), 1)
-  row(nl + 1, n - nl, num('Right0'), num('Right1'), 0)
+  row(1, nl, num('Left0'), num('Left1'), 0)
+  row(nl + 1, n - nl, num('Right0'), num('Right1'), 1)
   local iw, ig = num('IconW'), num('IconGap')
   for i = 1, SLOTS do
     local meters = { 'monBg' .. i, 'monIc' .. i, 'monTx' .. i, 'monTap' .. i }

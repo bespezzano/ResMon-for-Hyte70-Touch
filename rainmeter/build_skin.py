@@ -380,7 +380,7 @@ def ensure_settings():
     An older look.json's opacities become the starting values."""
     have = {}
     if PACKAGE:
-        lines = ["; ResMon settings: changed by the screen's settings page (the gear next to the page dots).",
+        lines = ["; ResMon settings: changed by the screen's settings page (swipe up on any page).",
                  "; Rainmeter variables, read by every page when it opens (you can also edit them here).",
                  "[Variables]"]
         for k, v, note in SETTING_DEFAULTS:
@@ -416,7 +416,7 @@ def ensure_settings():
             if key in look and var not in have:
                 have[var] = str(round(float(look[key]) * 100))
         os.remove(lp)
-    lines = ["; ResMon settings: changed by the screen's settings page (the gear next to the page dots).",
+    lines = ["; ResMon settings: changed by the screen's settings page (swipe up on any page).",
              "; Rainmeter variables, read by every page when it opens (you can also edit them here).",
              "[Variables]"]
     for k, v, note in SETTING_DEFAULTS:
@@ -459,7 +459,7 @@ for (let f = 0; f < {frames}; f++) {{ const d = document.createElement('div'); d
 
 
 def build(design, size=None, out=None, pages=None, index=0, gear=False):
-    """gear: draw the settings gear next to the page dots (there's a settings page)."""
+    """gear: there's a settings page (swiping up opens it)."""
     design = os.path.abspath(design)
     name = page_name(design)
     pages = pages or [name]
@@ -590,7 +590,7 @@ LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!UpdateMeasure mSwipe][!Upda
         if kind == "button" and d.get("action") in ("setting", "cycle", "done"):
             # settings page: data-var with data-step (+/- within data-min..data-max), data-action="cycle" with
             # data-dir (next/previous of the setting's choices, e.g. AltCity's cities), or Done (back to the page
-            # the gear was tapped on); settings.lua does the work
+            # settings was opened from); settings.lua does the work
             if d["action"] == "cycle":
                 call = f"Cycle('{d.get('var', '')}', {int(d.get('dir', 1))})"
                 settings_ui.setdefault("cycles", set()).add(d.get("var", ""))
@@ -1175,12 +1175,19 @@ RefreshMinutes={int(loc.get("refresh_minutes", 15))}
     if n > 1:
         nxt, prv = pages[(index + 1) % n], pages[(index - 1) % n]
         # Windows doesn't always deliver the touch release (a left-to-right swipe on the Y70 sends only the
-        # press), so the finger is also tracked while it moves: invisible vertical strips report their
-        # position on mouse-over, and the page changes as soon as the finger has travelled far enough.
+        # press), so the finger is also tracked while it moves: a grid of invisible cells reports its position on
+        # mouse-over, and the page changes as soon as the finger has travelled far enough. Sideways changes page;
+        # up (with a settings page) opens the settings page.
         swipe = ('LeftMouseDownAction=[!SetVariable SwipeX0 "$MouseX$"][!SetVariable SwipeX1 "$MouseX$"]'
+                 '[!SetVariable SwipeY0 "$MouseY$"][!SetVariable SwipeY1 "$MouseY$"]'
                  '[!SetVariable SwipeOn 1][!UpdateMeasure mSwipeAge]\n'
-                 'LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!UpdateMeasure mSwipe][!SetVariable SwipeOn 0]\n')
-        variables.update({"SwipeX0": "0", "SwipeX1": "0", "SwipeOn": "0", "SwipeMin": str(round(150 * scale))})
+                 'LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY1 "$MouseY$"]'
+                 '[!UpdateMeasure mSwipe][!SetVariable SwipeOn 0]\n')
+        variables.update({"SwipeX0": "0", "SwipeX1": "0", "SwipeY0": "0", "SwipeY1": "0", "SwipeOn": "0",
+                          "SwipeMin": str(round(150 * scale)), "SwipeUpMin": str(round(400 * scale))})
+        up = (f'IfCondition3=(#SwipeOn# = 1) && (#SwipeY0# - #SwipeY1# > #SwipeUpMin#) && (Abs(mSwipe) < #SwipeMin#)\n'
+              f'IfTrueAction3=[!SetVariable SwipeOn 0][!WriteKeyValue Variables SettingsReturn "{name}" '
+              f'"{settings_rt()}"][!ActivateConfig "#CURRENTCONFIG#" "Settings.ini"]\n') if gear else ""
         hook = ('[!CommandMeasure mGame "Swiped()"]' if auto else '') + ('[!CommandMeasure mMusic "Swiped()"]' if music else '')
         measures.append(f"""[mSwipe]
 Measure=Calc
@@ -1188,11 +1195,11 @@ Formula=#SwipeOn# * (#SwipeX1#-#SwipeX0#)
 DynamicVariables=1
 UpdateDivider=-1
 IfConditionMode=1
-IfCondition=mSwipe < -#SwipeMin#
+IfCondition=(mSwipe < -#SwipeMin#) && (Abs(#SwipeY1# - #SwipeY0#) < Abs(mSwipe))
 IfTrueAction=[!SetVariable SwipeOn 0]{hook}[!ActivateConfig "#CURRENTCONFIG#" "{nxt}.ini"]
-IfCondition2=mSwipe > #SwipeMin#
+IfCondition2=(mSwipe > #SwipeMin#) && (Abs(#SwipeY1# - #SwipeY0#) < Abs(mSwipe))
 IfTrueAction2=[!SetVariable SwipeOn 0]{hook}[!ActivateConfig "#CURRENTCONFIG#" "{prv}.ini"]
-
+{up}
 [mSwipeAge]
 ; a press with no release stops counting as a swipe after ~2 s
 Measure=Calc
@@ -1201,17 +1208,18 @@ DynamicVariables=1
 IfCondition=mSwipeAge > 2
 IfTrueAction=[!SetVariable SwipeOn 0]
 """)
-        strips = 16
-        sw_ = W / strips
-        for j in range(strips):
-            meters.append(f"""[swipeStrip{j}]
+        cols, rows = 16, 20
+        sw_, sh_ = W / cols, H / rows
+        for k in range(rows):
+            for j in range(cols):
+                meters.append(f"""[swipeCell{k}_{j}]
 Meter=Image
 SolidColor=0,0,0,1
 X={round(j * sw_)}
-Y=0
+Y={round(k * sh_)}
 W={round((j + 1) * sw_) - round(j * sw_)}
-H={H}
-MouseOverAction=[!SetVariable SwipeX1 "{round((j + 0.5) * sw_)}"][!UpdateMeasure mSwipe]
+H={round((k + 1) * sh_) - round(k * sh_)}
+MouseOverAction=[!SetVariable SwipeX1 "{round((j + 0.5) * sw_)}"][!SetVariable SwipeY1 "{round((k + 0.5) * sh_)}"][!UpdateMeasure mSwipe]
 """)
         if tz:
             # tap on the clock (released within SwipeMin of where it was pressed): show the other zone, and
@@ -1229,7 +1237,7 @@ MouseOverAction=[!SetVariable SwipeX1 "{round((j + 0.5) * sw_)}"][!UpdateMeasure
                             f"ScriptFile=#CURRENTPATH#res\\tz.lua\nZones={zones}\nDefault={tz['offset']}\n")
             measures.append(f"""[mTzTap]
 Measure=Calc
-Formula=#SwipeOn# * (Abs(#SwipeX1#-#SwipeX0#) < #SwipeMin#)
+Formula=#SwipeOn# * (Abs(#SwipeX1#-#SwipeX0#) < #SwipeMin#) * (Abs(#SwipeY1#-#SwipeY0#) < #SwipeMin#)
 DynamicVariables=1
 UpdateDivider=-1
 IfConditionMode=1
@@ -1249,35 +1257,9 @@ IfTrueAction=[!SetVariable ClockAlt 0][!SetVariable ClockTZ local]{to_local}{ref
         cx0, cy = W / 2 - gap * (n - 1) / 2, H - 50 * scale
         shapes = "\n".join(
             f"Shape{'' if j == 0 else j + 1}=Ellipse {cx0 + j * gap:.1f},{cy:.1f},{r_dot:.1f} | StrokeWidth 0 | "
-            f"Fill Color {tc((61, 224, 255, 255) if j == index else (58, 74, 98, 255))}" for j in range(n))
+            f"Fill Color {tc((255, 255, 255, 255) if j == index else (255, 255, 255, 80))}" for j in range(n))
         meters.append(f"[pageDots]\nMeter=Shape\nX=0\nY=0\n{shapes}\n")
-        if gear:
-            # the settings gear, right of the dots: remembers this page for the settings page's Done button
-            # a solid gear (Shape meter): a disc with eight teeth (four bars across it) and a hole in the middle
-            gd, ga = 48 * scale, 150 * scale
-            gx = cx0 + gap * (n - 1) + 110 * scale
-            t, m = 0.24 * gd, gd / 2
-            bars = "".join(f"Shape{i + 2}=Rectangle {m - t / 2:.2f},0,{t:.2f},{gd:.2f},{0.05 * gd:.2f} | Rotate {a}\n"
-                           for i, a in enumerate((0, 45, 90, 135)))
-            buttons.append(f"""[gear]
-Meter=Shape
-X={gx - m:.1f}
-Y={cy - m:.1f}
-Shape=Ellipse {m:.2f},{m:.2f},{0.37 * gd:.2f} | Fill Color {tc((61, 224, 255, 255))} | StrokeWidth 0
-{bars}Shape6=Ellipse {m:.2f},{m:.2f},{0.14 * gd:.2f}
-Shape7=Combine Shape | Union Shape2 | Union Shape3 | Union Shape4 | Union Shape5 | Exclude Shape6
-AntiAlias=1
-
-[gearTap]
-Meter=Image
-SolidColor=0,0,0,1
-X={gx - ga / 2:.1f}
-Y={cy - ga / 2:.1f}
-W={ga:.1f}
-H={ga:.1f}
-LeftMouseUpAction=[!SetVariable SwipeOn 0][!WriteKeyValue Variables SettingsReturn "{name}" "{settings_rt()}"][!ActivateConfig "#CURRENTCONFIG#" "Settings.ini"]
-""")
-        # monitor input buttons beside the dots (e.g. LAPTOP left of them, PC right of the gear): switch the monitor's
+        # monitor input buttons either side of the dots (e.g. LAPTOP left, PC right): switch the monitor's
         # input through Home Assistant. Hidden unless %LOCALAPPDATA%\ResMon\monitor-input.ini exists; monitor.lua
         # labels, places and lights them, monitorinput.ps1 does the switching (both document the setup file). The icons
         # (Lucide, ISC licence: rainmeter/icons) are drawn white and tinted by the skin.
@@ -1301,15 +1283,14 @@ LeftMouseUpAction=[!SetVariable SwipeOn 0][!WriteKeyValue Variables SettingsRetu
                         "file:///" + page.replace("\\", "/")])
                 os.remove(page)
         shutil.copy(os.path.join(idir, "LICENSE-lucide.txt"), os.path.join(out, "res", "LICENSE-lucide.txt"))
-        gear_r = gx + m if gear else cx0 + gap * (n - 1) + r_dot
         measures.append(f"""[mMonitor]
 Measure=Script
 ScriptFile=#CURRENTPATH#res\\monitor.lua
 Slots={slots}
-Left0={30 * scale:.1f}
+Left0={40 * scale:.1f}
 Left1={cx0 - r_dot - 40 * scale:.1f}
-Right0={gear_r + 40 * scale:.1f}
-Right1={W - 30 * scale:.1f}
+Right0={cx0 + gap * (n - 1) + r_dot + 40 * scale:.1f}
+Right1={W - 40 * scale:.1f}
 W={300 * scale:.1f}
 Gap={16 * scale:.1f}
 IconW={iw}
@@ -1666,7 +1647,7 @@ def build_pages(designs, size=None, skins=None, config="Screen"):
     ensure_settings()
     ensure_ignored()
     names = [page_name(d) for d in designs]
-    # screens/settings.html: a page outside the swipe order, opened by the gear next to the page dots
+    # screens/settings.html: a page outside the swipe order, opened by swiping up
     sp = os.path.join(ROOT, "screens", "settings.html")
     gear = len(designs) > 1 and os.path.exists(sp)
     for i, d in enumerate(designs):

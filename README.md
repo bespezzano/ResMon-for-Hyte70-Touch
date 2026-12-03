@@ -80,7 +80,7 @@ replaces it in the Skins folder (Rainmeter keeps a backup), and running `install
 
 ## The skin
 
-**Settings page:** tap the gear next to the page dots. It isn't in the swipe order; Done goes back to the page you
+**Settings page:** swipe up on any page (a drag of about 400 px). It isn't in the swipe order; Done goes back to the page you
 came from. It has:
 - **Dark theme** on/off. Off is the light theme: light panels and background, dark text, deeper accent colours. The
   light theme is made from the same designs by flipping each colour's lightness and keeping its hue (lc-live.js
@@ -153,8 +153,9 @@ screen. Run `install-skin.ps1` without `-Size` to go back.
 ### Pages and swiping
 
 Every design listed in `pages.txt` becomes a page of the `ResMon\Screen` skin. Swipe left for the next page
-and right for the previous one (a drag of about 150 px; taps do nothing). Dots at the bottom show the current
-page. To add or reorder pages, edit `pages.txt` and run `install-skin.ps1` again. The
+and right for the previous one (a drag of about 150 px, more sideways than up or down; taps do nothing), and up for
+the settings page. A grid of invisible cells follows the finger, since Windows doesn't always report the end of a
+touch. White dots, centred at the bottom, show the current page. To add or reorder pages, edit `pages.txt` and run `install-skin.ps1` again. The
 `default=home.html` line in `pages.txt` picks the page shown after installing and whenever Rainmeter starts
 (for example after a reboot). Without it, the first page is used.
 
@@ -345,8 +346,8 @@ page swap, rebuild or reboot; a failed fetch is retried after 5 minutes. The ico
 
 ### Monitor input buttons (optional, Home Assistant)
 
-Buttons beside the page dots switch another monitor's input, e.g. **LAPTOP** left of the dots and **PC** right of
-the settings gear. They go through
+Buttons either side of the page dots switch another monitor's input, e.g. **LAPTOP** on the left and **PC** on the
+right. They go through
 [Home Assistant](https://www.home-assistant.io/), so the monitor has to be in it, for example a Samsung smart
 monitor through the Samsung Smart TV integration. The buttons stay hidden until you set them up:
 
@@ -354,7 +355,7 @@ monitor through the Samsung Smart TV integration. The buttons stay hidden until 
    environment variable, then restart Rainmeter:
    `$t = Read-Host 'Home Assistant token'; [Environment]::SetEnvironmentVariable('HA_TOKEN', $t, 'User')`
 2. Create `%LOCALAPPDATA%\ResMon\monitor-input.ini`, with one section per button, in order: the first half go left
-   of the dots, the rest right of the gear. The section name is the label; `Icon=laptop` or `Icon=monitor` picks
+   of the dots, the rest right of them. The section name is the label; `Icon=laptop` or `Icon=monitor` picks
    the icon (by default `laptop` when the name says laptop):
    ```ini
    [HomeAssistant]
@@ -377,7 +378,8 @@ monitor through the Samsung Smart TV integration. The buttons stay hidden until 
    ```
 3. Refresh the skin. Up to four buttons fit, two on each side.
 
-The button for the input the buttons last chose is lit. Its outline turns blue while it switches, and red if
+The button for the input the buttons last chose is filled white (black in the light theme), the others are a faint outline. The outline turns solid while it
+switches, and red if
 Home Assistant refused or didn't answer. `rainmeter/monitorinput.ps1` does the switching and `rainmeter/monitor.lua`
 draws the buttons. The last choice is kept in `%LOCALAPPDATA%\ResMon\monitor-input.state`. If the monitor was
 switched some other way, tap a button that sends a direct source (Laptop above) to get back in step. The token, the
