@@ -1277,20 +1277,44 @@ W={ga:.1f}
 H={ga:.1f}
 LeftMouseUpAction=[!SetVariable SwipeOn 0][!WriteKeyValue Variables SettingsReturn "{name}" "{settings_rt()}"][!ActivateConfig "#CURRENTCONFIG#" "Settings.ini"]
 """)
-        # monitor input buttons, left of the dots (e.g. PC / LAPTOP): switch the monitor's input through Home
-        # Assistant. Hidden unless %LOCALAPPDATA%\ResMon\monitor-input.ini exists; monitor.lua labels, places and
-        # lights them, monitorinput.ps1 does the switching (both document the setup file)
+        # monitor input buttons beside the dots (e.g. LAPTOP left of them, PC right of the gear): switch the monitor's
+        # input through Home Assistant. Hidden unless %LOCALAPPDATA%\ResMon\monitor-input.ini exists; monitor.lua
+        # labels, places and lights them, monitorinput.ps1 does the switching (both document the setup file). The icons
+        # (Lucide, ISC licence: rainmeter/icons) are drawn white and tinted by the skin.
         for f in ("monitor.lua", "monitorinput.ps1"):
             copy_res(f, out)
-        slots, bh, ta = 3, 60 * scale, 110 * scale
-        variables["monW"] = f"{150 * scale:.1f}"
+        slots, bh, ta, iw = 4, 84 * scale, 130 * scale, round(42 * scale)
+        idir = os.path.join(HERE, "icons")
+        for svg in sorted(os.listdir(idir)):
+            if svg.endswith(".svg"):
+                with open(os.path.join(idir, svg), encoding="utf-8") as fh:
+                    # the <svg> tag's own size goes (the page sets it); its shapes keep theirs
+                    src = re.sub(r"<svg[^>]*>", lambda t: re.sub(r'\s(width|height)="\d+"', "", t.group(0)),
+                                 fh.read(), count=1).replace("currentColor", "#ffffff")
+                page = os.path.join(res, "_icon.html")
+                with open(page, "w", encoding="utf-8") as fh:
+                    fh.write('<html><body style="margin:0;background:transparent">'
+                             + src.replace("<svg", f'<svg style="width:{iw}px;height:{iw}px;display:block"', 1)
+                             + "</body></html>")
+                chrome([f"--window-size={iw},{iw}", "--default-background-color=00000000",
+                        f"--screenshot={os.path.join(out, 'res', 'icon_' + svg[:-4] + '.png')}",
+                        "file:///" + page.replace("\\", "/")])
+                os.remove(page)
+        shutil.copy(os.path.join(idir, "LICENSE-lucide.txt"), os.path.join(out, "res", "LICENSE-lucide.txt"))
+        gear_r = gx + m if gear else cx0 + gap * (n - 1) + r_dot
         measures.append(f"""[mMonitor]
 Measure=Script
 ScriptFile=#CURRENTPATH#res\\monitor.lua
 Slots={slots}
-Right={cx0 - r_dot - 50 * scale:.1f}
-W={150 * scale:.1f}
+Left0={30 * scale:.1f}
+Left1={cx0 - r_dot - 40 * scale:.1f}
+Right0={gear_r + 40 * scale:.1f}
+Right1={W - 30 * scale:.1f}
+W={300 * scale:.1f}
 Gap={16 * scale:.1f}
+IconW={iw}
+IconGap={14 * scale:.1f}
+Icons=#CURRENTPATH#res\\
 Run=mMonRun
 Script=#CURRENTPATH#res\\monitorinput.ps1
 
@@ -1303,13 +1327,26 @@ State=Hide
 OutputType=ANSI
 """)
         for i in range(1, slots + 1):
+            variables[f"monW{i}"] = f"{300 * scale:.1f}"
             variables[f"monFill{i}"], variables[f"monStroke{i}"], variables[f"monText{i}"] = \
                 "0,0,0,1", "58,74,98,255", "150,165,188,255"
             buttons.append(f"""[monBg{i}]
 Meter=Shape
 X=0
 Y={cy - bh / 2:.1f}
-Shape=Rectangle 1,1,(#monW#-2),{bh - 2:.1f},{bh / 2 - 1:.1f} | Fill Color #monFill{i}# | StrokeWidth {2 * scale:.2f} | Stroke Color #monStroke{i}#
+Shape=Rectangle 1,1,(#monW{i}#-2),{bh - 2:.1f},{bh / 2 - 1:.1f} | Fill Color #monFill{i}# | StrokeWidth {2 * scale:.2f} | Stroke Color #monStroke{i}#
+AntiAlias=1
+DynamicVariables=1
+Group=MonInput
+Hidden=1
+
+[monIc{i}]
+Meter=Image
+X=0
+Y={cy - iw / 2:.1f}
+W={iw}
+H={iw}
+ImageTint=#monText{i}#
 AntiAlias=1
 DynamicVariables=1
 Group=MonInput
@@ -1319,10 +1356,10 @@ Hidden=1
 Meter=String
 X=0
 Y={cy:.1f}
-StringAlign=CenterCenter
+StringAlign=LeftCenter
 FontFace=Bahnschrift
 FontWeight=600
-FontSize={24 * scale * PT:.2f}
+FontSize={32 * scale * PT:.2f}
 FontColor=#monText{i}#
 AntiAlias=1
 DynamicVariables=1
@@ -1334,7 +1371,7 @@ Meter=Image
 SolidColor=0,0,0,1
 X=0
 Y={cy - ta / 2:.1f}
-W={150 * scale:.1f}
+W={300 * scale:.1f}
 H={ta:.1f}
 Group=MonInput
 Hidden=1

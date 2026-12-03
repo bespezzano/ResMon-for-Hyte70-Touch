@@ -1,14 +1,19 @@
--- monitor.lua: the monitor input buttons left of the page dots (e.g. PC / LAPTOP). monitorinput.ps1 switches the input
--- through Home Assistant; this shows one button per input in its setup file (%LOCALAPPDATA%\ResMon\monitor-input.ini),
--- lit for the input the buttons last chose, and hides them all when there's no setup file.
--- Options: Slots (button meters monBg<i> / monTx<i> / monTap<i>), Right (the buttons' right edge), Y, W, H, Gap
--- (skin px), Run (the RunCommand measure), Script (monitorinput.ps1).
+-- monitor.lua: the monitor input buttons beside the page dots (e.g. LAPTOP left of the dots, PC right of the settings
+-- gear). monitorinput.ps1 switches the input through Home Assistant; this shows one button per input in its setup file
+-- (%LOCALAPPDATA%\ResMon\monitor-input.ini, in order), lit for the input the buttons last chose, and hides them all
+-- when there's no setup file. Each button has an icon (Icon=laptop or monitor in its section; by default laptop when
+-- the name says so) and its name.
+-- Options: Slots (button meters monBg<i> / monIc<i> / monTx<i> / monTap<i>), Left0 / Left1 (the area left of the dots)
+-- and Right0 / Right1 (right of the gear), W (a button's widest), Gap, IconW, IconGap (skin px), Icons (the folder
+-- with icon_<name>.png), Run (the RunCommand measure), Script (monitorinput.ps1).
 -- the dark theme's colours and the light one's (settings: DarkTheme), as in settings.lua
 local ON = { [1] = '61,224,255,255', [0] = '0,163,194,255' }
 local OFF = { [1] = '58,74,98,255', [0] = '150,165,188,255' }
 local TXT_ON = { [1] = '10,14,22,255', [0] = '255,255,255,255' }
 local TXT_OFF = { [1] = '150,165,188,255', [0] = '70,84,108,255' }
 local BAD = '255,77,77,255'
+
+local function num(k) return tonumber(SELF:GetOption(k)) or 0 end
 
 local function readState()
   local s = { current = '', busy = '', error = '' }
@@ -27,35 +32,66 @@ local function fresh(mark, secs)
   return nil
 end
 
+-- places n buttons in the area a..b: as wide as W allows, the group against the side nearest the dots (toward = 1:
+-- the right end, 0: the left end)
+local function row(first, n, a, b, toward)
+  if n == 0 then return end
+  local gap = num('Gap')
+  local w = math.min(num('W'), (b - a - gap * (n - 1)) / n)
+  local start = toward == 1 and b - n * w - (n - 1) * gap or a
+  for k = 0, n - 1 do POS[first + k] = { x = start + k * (w + gap), w = w } end
+end
+
 function Initialize()
   local dir = (os.getenv('LOCALAPPDATA') or '') .. '\\ResMon\\'
   CONFIG, STATE = dir .. 'monitor-input.ini', dir .. 'monitor-input.state'
-  SLOTS = tonumber(SELF:GetOption('Slots', '3'))
-  NAMES = {}
+  SLOTS = tonumber(SELF:GetOption('Slots', '4'))
+  NAMES, ICONS = {}, {}
   local f = io.open(CONFIG, 'r')
   if f then
+    local cur
     for line in f:lines() do
       local sec = line:match('^%s*%[([^%]]+)%]')
-      if sec and sec:lower() ~= 'homeassistant' and #NAMES < SLOTS then NAMES[#NAMES + 1] = sec end
+      if sec then
+        cur = nil
+        if sec:lower() ~= 'homeassistant' and #NAMES < SLOTS then
+          NAMES[#NAMES + 1] = sec; cur = #NAMES
+          ICONS[cur] = (sec:lower():find('laptop') or sec:lower():find('notebook')) and 'laptop' or 'monitor'
+        end
+      elseif cur then
+        local icon = line:match('^%s*[Ii]con%s*=%s*(%w+)')
+        if icon then ICONS[cur] = icon:lower() end
+      end
     end
     f:close()
   end
-  -- right-aligned against the page dots; narrower when there are more buttons than fit
-  local right, w, gap = tonumber(SELF:GetOption('Right')), tonumber(SELF:GetOption('W')), tonumber(SELF:GetOption('Gap'))
+  -- the first half left of the dots, the rest right of the gear
   local n = #NAMES
-  if n > 0 then w = math.min(w, (right - gap * 2) / n - gap) end
+  local nl = math.ceil(n / 2)
+  POS = {}
+  row(1, nl, num('Left0'), num('Left1'), 1)
+  row(nl + 1, n - nl, num('Right0'), num('Right1'), 0)
+  local iw, ig = num('IconW'), num('IconGap')
   for i = 1, SLOTS do
+    local meters = { 'monBg' .. i, 'monIc' .. i, 'monTx' .. i, 'monTap' .. i }
     if NAMES[i] then
-      local x = right - (n - i + 1) * (w + gap) + gap
-      for _, m in ipairs({ 'monBg', 'monTx', 'monTap' }) do
-        SKIN:Bang('!SetOption', m .. i, 'X', string.format('%.1f', m == 'monTx' and x + w / 2 or x))
-        SKIN:Bang('!ShowMeter', m .. i)
-      end
-      SKIN:Bang('!SetOption', 'monTap' .. i, 'W', string.format('%.1f', w))
-      SKIN:Bang('!SetVariable', 'monW', string.format('%.1f', w))
+      local p = POS[i]
       SKIN:Bang('!SetOption', 'monTx' .. i, 'Text', NAMES[i]:upper())
+      SKIN:Bang('!SetOption', 'monIc' .. i, 'ImageName', SELF:GetOption('Icons') .. 'icon_' .. ICONS[i] .. '.png')
+      SKIN:Bang('!SetVariable', 'monW' .. i, string.format('%.1f', p.w))
+      SKIN:Bang('!UpdateMeter', 'monTx' .. i)
+      -- the icon and the name together, centred in the button
+      local tw = SKIN:GetMeter('monTx' .. i):GetW()
+      if not tw or tw <= 0 then tw = #NAMES[i] * iw * 0.6 end
+      local left = p.x + (p.w - (iw + ig + tw)) / 2
+      SKIN:Bang('!SetOption', 'monBg' .. i, 'X', string.format('%.1f', p.x))
+      SKIN:Bang('!SetOption', 'monTap' .. i, 'X', string.format('%.1f', p.x))
+      SKIN:Bang('!SetOption', 'monTap' .. i, 'W', string.format('%.1f', p.w))
+      SKIN:Bang('!SetOption', 'monIc' .. i, 'X', string.format('%.1f', left))
+      SKIN:Bang('!SetOption', 'monTx' .. i, 'X', string.format('%.1f', left + iw + ig))
+      for _, m in ipairs(meters) do SKIN:Bang('!ShowMeter', m) end
     else
-      for _, m in ipairs({ 'monBg', 'monTx', 'monTap' }) do SKIN:Bang('!HideMeter', m .. i) end
+      for _, m in ipairs(meters) do SKIN:Bang('!HideMeter', m) end
     end
   end
   PRESSED, PRESSEDAT = nil, 0

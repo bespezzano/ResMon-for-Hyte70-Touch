@@ -345,39 +345,45 @@ page swap, rebuild or reboot; a failed fetch is retried after 5 minutes. The ico
 
 ### Monitor input buttons (optional, Home Assistant)
 
-Buttons left of the page dots switch another monitor's input, e.g. **PC** and **LAPTOP**. They go through
+Buttons beside the page dots switch another monitor's input, e.g. **LAPTOP** left of the dots and **PC** right of
+the settings gear. They go through
 [Home Assistant](https://www.home-assistant.io/), so the monitor has to be in it, for example a Samsung smart
 monitor through the Samsung Smart TV integration. The buttons stay hidden until you set them up:
 
 1. In Home Assistant, create a long-lived access token (your profile > Security). Save it as the `HA_TOKEN` user
    environment variable, then restart Rainmeter:
    `$t = Read-Host 'Home Assistant token'; [Environment]::SetEnvironmentVariable('HA_TOKEN', $t, 'User')`
-2. Create `%LOCALAPPDATA%\ResMon\monitor-input.ini`, with one section per button, in order. The section name is
-   the label:
+2. Create `%LOCALAPPDATA%\ResMon\monitor-input.ini`, with one section per button, in order: the first half go left
+   of the dots, the rest right of the gear. The section name is the label; `Icon=laptop` or `Icon=monitor` picks
+   the icon (by default `laptop` when the name says laptop):
    ```ini
    [HomeAssistant]
    Url=http://homeassistant.local:8123
 
+   [Laptop]
+   Icon=laptop
+   ; a source from the media player's source list
+   MediaPlayer=media_player.my_monitor
+   Source=HDMI
+
    [PC]
-   ; remote keys: here Source, Right, Enter, since DisplayPort is one right of HDMI 1 in the monitor's Source menu
+   Icon=monitor
+   ; or remote keys: here Source, Right, Enter, since DisplayPort is one right of HDMI 1 in the monitor's Source menu
    Remote=remote.my_monitor
    Keys=KEY_SOURCE,KEY_RIGHT,KEY_ENTER
    Delay=1
    ; a key sequence that only works from certain inputs: from any other, the button sends nothing
    From=Laptop
-
-   [Laptop]
-   ; or a source from the media player's source list
-   MediaPlayer=media_player.my_monitor
-   Source=HDMI
    ```
-3. Refresh the skin. Up to three buttons fit.
+3. Refresh the skin. Up to four buttons fit, two on each side.
 
 The button for the input the buttons last chose is lit. Its outline turns blue while it switches, and red if
 Home Assistant refused or didn't answer. `rainmeter/monitorinput.ps1` does the switching and `rainmeter/monitor.lua`
 draws the buttons. The last choice is kept in `%LOCALAPPDATA%\ResMon\monitor-input.state`. If the monitor was
 switched some other way, tap a button that sends a direct source (Laptop above) to get back in step. The token, the
-address and the setup file stay on your PC: none of them is in the skin or its package.
+address and the setup file stay on your PC: none of them is in the skin or its package. The icons are from
+[Lucide](https://lucide.dev) (ISC licence, `rainmeter/icons/LICENSE-lucide.txt`), drawn white by the builder and
+coloured by the skin.
 
 Notes on the skin:
 - Rainmeter isn't DPI-aware, so it works in the screen's scaled size and Windows stretches it to fill. Keep the
