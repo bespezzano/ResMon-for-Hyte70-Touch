@@ -122,6 +122,11 @@ $('#preview').addEventListener('load', () => {
   const d = pdoc();
   if (!d) return;
   markSelection();
+  // the clock fields in the inspector: what the preview shows now (after a format change)
+  document.querySelectorAll('[data-shows]').forEach(i => {
+    const [bid, j] = i.dataset.shows.split(':'), el = previewEl(bid, +j);
+    if (el) i.value = el.textContent;
+  });
   d.addEventListener('mousedown', e => {
     e.preventDefault();
     const hits = [];
@@ -381,7 +386,10 @@ function blockInspector(id) {
       rows.push(field('Sensor', text(s.dataset.sensor, v => us('sensor', x => x.setAttribute('data-sensor', v)), { list: 'sensors' })));
     if (FORMATS[sen]) rows.push(field('Format', h('select', { onchange: e => us('sub', x => (e.target.value ? x.setAttribute('data-sub', e.target.value) : x.removeAttribute('data-sub'))) },
       FORMATS[sen].map(o => h('option', { value: o, selected: (s.dataset.sub || '') === o }, o || '(short)')))));
-    if (['text', 'label'].includes(t) && !s.children.length)
+    // the clock, date and day always show the real time (in the preview and on the screen): no sample to set
+    if (t === 'text' && (FORMATS[sen] || sen === 'APM'))
+      rows.push(field('Shows', h('input', { value: ps ? ps.textContent : '', disabled: true, 'data-shows': `${id}:${j}`, title: 'The live clock: set what it shows with Format' })));
+    else if (['text', 'label'].includes(t) && !s.children.length)
       rows.push(field(t === 'label' ? 'Text' : 'Sample', text(s.textContent, v => us('txt', x => { x.textContent = v; }))));
     if (['bar', 'arc', 'chart', 'marker', 'needle'].includes(t)) rows.push(field('Sample', attr('data-sample', '0–100')));
     if (['text', 'label', 'icon'].includes(t)) {
