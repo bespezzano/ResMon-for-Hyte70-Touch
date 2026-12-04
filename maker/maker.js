@@ -80,7 +80,9 @@ function describe(b) {
 }
 
 // ---------- preview ----------
-const SEL_CSS = '<style>[data-mk-sel]{outline:6px solid #FFFFFF !important; outline-offset:3px}' +
+// the designs hide the pointer (cursor:none, for the touch screen): the preview shows it again
+const SEL_CSS = '<style>html, body, * { cursor:default !important } [data-mk^="b"], [data-mk^="b"] * { cursor:move !important }' +
+  '[data-mk-sel]{outline:6px solid #FFFFFF !important; outline-offset:3px}' +
   '[data-mk-sel="p"]{outline:8px dashed #3DE0FF !important}</style>';
 let renderTimer = 0;
 function renderPreview() {
