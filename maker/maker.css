@@ -42,7 +42,10 @@ aside { width:310px; overflow:auto; padding:10px; border-right:1px solid var(--l
 #center { flex:1; display:flex; flex-direction:column; min-width:0; background:#05070C; }
 .zoom { display:flex; gap:8px; align-items:center; justify-content:center; padding:6px; color:var(--dim); }
 #viewport { flex:1; overflow:auto; display:flex; justify-content:center; align-items:flex-start; padding:10px 0 30px; }
-#preview { border:0; background:#000; box-shadow:0 0 0 1px var(--line); flex:none; }
+#frames { position:relative; flex:none; box-shadow:0 0 0 1px var(--line); background:#000; }
+/* two frames: a change is drawn in the hidden one, which then takes the other's place (no flash) */
+.pv { position:absolute; left:0; top:0; width:100%; height:100%; border:0; background:#000; }
+.pv.back { visibility:hidden; pointer-events:none; }
 
 #inspector h3 { margin:4px 0 10px; font-size:15px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
 #inspector h3 small { color:var(--dim); font-weight:400; }

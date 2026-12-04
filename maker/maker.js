@@ -84,21 +84,22 @@ function describe(b) {
 const SEL_CSS = '<style>html, body, * { cursor:default !important } [data-mk^="b"], [data-mk^="b"] * { cursor:move !important }' +
   '[data-mk-sel]{outline:6px solid #FFFFFF !important; outline-offset:3px}' +
   '[data-mk-sel="p"]{outline:8px dashed #3DE0FF !important}</style>';
-let renderTimer = 0;
+// the preview is drawn twice over: each change loads in the hidden frame (back), which is shown once it has drawn
+let renderTimer = 0, front = document.querySelectorAll('.pv')[0], back = document.querySelectorAll('.pv')[1];
 function renderPreview() {
   clearTimeout(renderTimer);
   renderTimer = setTimeout(() => {
     const html = MK.withBase(MK.write(S.page, true)).replace(/<\/head>/i, SEL_CSS + '</head>');
-    $('#preview').srcdoc = html;
+    back.srcdoc = html;
   }, 120);
 }
 function sizePreview() {
-  const f = $('#preview');
+  const f = $('#frames');
   f.style.width = `${Math.round(1100 * S.zoom)}px`;
   f.style.height = `${Math.round(3840 * S.zoom)}px`;
   $('#zval').textContent = `${Math.round(S.zoom * 100)} %`;
 }
-function pdoc() { try { return $('#preview').contentDocument; } catch (e) { return null; } }
+function pdoc() { try { return front.contentDocument; } catch (e) { return null; } }
 function markSelection() {
   const d = pdoc();
   if (!d) return;
@@ -118,9 +119,21 @@ function previewEl(blockId, slot) {
 }
 
 let click = { x: -99, y: -99 }, drag = null;
-$('#preview').addEventListener('load', () => {
-  const d = pdoc();
-  if (!d) return;
+document.querySelectorAll('.pv').forEach(f => f.addEventListener('load', () => {
+  if (f !== back) return;
+  const d = f.contentDocument;
+  if (!d || !d.getElementById('stage')) return;   // the empty page a new frame starts with
+  // shown once lc-live.js has drawn it (two frames later)
+  const w = f.contentWindow;
+  w.requestAnimationFrame(() => w.requestAnimationFrame(() => {
+    if (f !== back || f.contentDocument !== d) return;
+    [front, back] = [back, front];
+    front.classList.remove('back');
+    back.classList.add('back');
+    showPreview(d);
+  }));
+}));
+function showPreview(d) {
   markSelection();
   // the clock fields in the inspector: what the preview shows now (after a format change)
   document.querySelectorAll('[data-shows]').forEach(i => {
@@ -168,7 +181,7 @@ $('#preview').addEventListener('load', () => {
   d.addEventListener('mouseup', end);
   d.addEventListener('mouseleave', end);
   d.addEventListener('keydown', onKey);
-});
+}
 
 function moveBlock(id, dx, dy, left0) {
   const f = findBlock(id);
