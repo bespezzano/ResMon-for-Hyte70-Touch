@@ -28,6 +28,7 @@ turned into a Rainmeter skin instead.
 | `rainmeter/build_skin.py` | Turns the designs into the skin (one `.ini` per page) |
 | `rainmeter/sensors.py` | The HWiNFO sensor names behind each sensor key (`CPUTEMP`, `GPULOAD`…) |
 | `lc-live.js` | Draws a design's slots: the builder uses it, and a design opened in a browser shows as a preview with sample values |
+| `maker/` | The panel maker: a page editor in the browser (`python maker\serve.py`) |
 | `rainmeter/package.py` | Builds the skin package to share (`dist/ResMon_<version>.rmskin`) |
 | `rainmeter/start.lua`, `rainmeter/setup.ps1` | The package's starter skin: sets up the data folder and loads the build for the screen |
 
@@ -405,6 +406,33 @@ the design in a browser: it shows with sample values. A few things work that L-C
 - `data-decimals="1"` sets the number of decimals on a text slot.
 - `data-max="auto"` makes a chart scale to its own peak (good for network).
 - Layout can use flexbox and any CSS, and there's no 1 MB frame limit. Fonts must be installed on this PC.
+
+### The panel maker
+
+A page editor that runs in the browser, for building pages from panels instead of writing HTML. Start it from the ResMon
+folder (it needs Python):
+
+```powershell
+python maker\serve.py
+```
+
+It opens `http://127.0.0.1:8765/maker/`, served only to this PC. Stop it with Ctrl+C in that window.
+
+- **Open** any page in `screens\`, or start a **New page**. Panels are listed on the left: drag them to reorder, and
+  they restack with their gaps. Set a panel's name, accent colour, height and gap on the right.
+- **+ Add panel** copies a panel from any of your pages, with the styles it needs. Where the page you're editing
+  styles a class differently, the copy's class gets renamed (`stat` → `stat-weather`), so neither look changes.
+- **Inside a panel**, click anything in the preview. Click again on the same spot to pick what's underneath. You
+  can change its sensor and format, sample value, colour, size and warning threshold; edit fixed text; drag it, or
+  nudge it with the arrow keys (Shift: 10 px); and duplicate, delete or move it to another panel. *Add to this panel*
+  places a new value, caption, title, bar, gauge or chart. The *HTML* box covers anything else.
+- **Save** writes `screens\<name>.html`, keeping the previous version in `maker\backups\`. **In swipe order**
+  adds the page to `pages.txt`, and **Install** runs `install-skin.ps1`. Undo and redo use Ctrl+Z and Ctrl+Y, and
+  Ctrl+S saves.
+
+The editor keeps a page flat, the way the builder reads it. Each piece belongs to the panel it starts in, and the
+gap between two panels is split at its middle. Anything not placed by absolute position is kept as it is, at the
+end of the page.
 
 ## Adding sensors
 

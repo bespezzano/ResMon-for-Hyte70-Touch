@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<!-- ResMon panel maker: run python maker\serve.py and use the tab it opens. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ResMon panel maker</title>
+<link rel="stylesheet" href="maker.css">
+</head>
+<body>
+<header>
+  <b class="brand">Panel maker</b>
+  <label>Open <select id="open"></select></label>
+  <button id="new">New page</button>
+  <span class="sep"></span>
+  <label>Name <input id="name" size="14" spellcheck="false"></label>
+  <button id="save" class="primary" title="Ctrl+S">Save</button>
+  <label class="check"><input type="checkbox" id="inorder"> In swipe order</label>
+  <button id="install" title="Rebuild the skin and put it on the screen (install-skin.ps1)">Install</button>
+  <span class="sep"></span>
+  <button id="undo" title="Ctrl+Z">Undo</button>
+  <button id="redo" title="Ctrl+Y">Redo</button>
+  <span id="status"></span>
+</header>
+<main>
+  <aside id="left">
+    <div class="head">Panels <button id="addpanel" class="small">+ Add panel</button></div>
+    <ol id="panels"></ol>
+    <p class="hint">Drag to reorder. Click a panel, or anything in the preview, to edit it. In the preview, click again
+      on the same spot to pick what's underneath; drag to move; arrow keys nudge (Shift: 10 px).</p>
+  </aside>
+  <section id="center">
+    <div class="zoom"><button id="zout" class="small">−</button><span id="zval"></span><button id="zin" class="small">+</button></div>
+    <div id="viewport"><iframe id="preview" title="Preview"></iframe></div>
+  </section>
+  <aside id="right"><div id="inspector"></div></aside>
+</main>
+
+<dialog id="library">
+  <div class="head">Add a panel <button class="small" data-close>Close</button></div>
+  <p class="hint">Panels from your pages. It goes below the selected panel (or at the end).</p>
+  <div id="libList"></div>
+</dialog>
+<dialog id="logDlg">
+  <div class="head"><span id="logTitle">Install</span> <button class="small" data-close>Close</button></div>
+  <pre id="log"></pre>
+</dialog>
+
+<datalist id="sensors"></datalist>
+<script src="page.js"></script>
+<script src="maker.js"></script>
+</body>
+</html>

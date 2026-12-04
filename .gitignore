@@ -16,3 +16,6 @@ dist/
 .claude/
 __pycache__/
 *.pyc
+
+# panel maker: earlier versions of saved pages
+maker/backups/
