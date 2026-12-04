@@ -566,7 +566,7 @@ def build(design, size=None, out=None, pages=None, index=0, gear=False):
         if kind == "button" and d.get("action") == "timezone":
             # tap the clock: every clock/date on the page shows another time zone for a few seconds.
             # The press also starts a swipe (this area covers the skin's own swipe handler), and the release
-            # counts as a tap only if the finger didn't travel (see mTzTap below).
+            # counts as a tap only if the finger didn't travel either way (see mTzTap below), so it records Y too.
             tz = dict(offset=d.get("tz", "0"), name=d.get("tzName", ""), seconds=int(d.get("seconds", 5)))
             tz_area.append(f"""[tzArea{i}]
 Meter=Image
@@ -575,8 +575,8 @@ X={x}
 Y={y}
 W={w}
 H={h}
-LeftMouseDownAction=[!SetVariable SwipeX0 "$MouseX$"][!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeOn 1][!UpdateMeasure mSwipeAge]
-LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!UpdateMeasure mSwipe][!UpdateMeasure mTzTap][!SetVariable SwipeOn 0]
+LeftMouseDownAction=[!SetVariable SwipeX0 "$MouseX$"][!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY0 "$MouseY$"][!SetVariable SwipeY1 "$MouseY$"][!SetVariable SwipeOn 1][!UpdateMeasure mSwipeAge]
+LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY1 "$MouseY$"][!UpdateMeasure mSwipe][!UpdateMeasure mTzTap][!SetVariable SwipeOn 0]
 """)
             continue
         if kind == "button" and d.get("action") == "open":
