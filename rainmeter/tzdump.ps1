@@ -3,6 +3,8 @@
 # build_skin.py runs it to give the second clock (tap the clock) the right offset whatever the daylight saving.
 param([string]$Zones, [int]$Years = 3)   # "City=Zone id;City=Zone id;..."
 $ErrorActionPreference = 'Stop'
+# UTF-8 whatever the console's code page (city names with accents; build_skin.py reads it as UTF-8)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $start = [DateTimeOffset]::UtcNow.AddDays(-1)
 $out = [ordered]@{}
 foreach ($z in ($Zones -split ';' | Where-Object { $_ })) {

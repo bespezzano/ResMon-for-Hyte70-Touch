@@ -366,10 +366,10 @@ def tz_table():
         zones = ";".join(f"{c}={z}" for c, z in CITIES)
         r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                             os.path.join(HERE, "tzdump.ps1"), "-Zones", zones], capture_output=True, text=True,
-                           encoding="utf-8")
+                           encoding="utf-8", errors="replace")
         try:
             _TZ = json.loads(r.stdout)
-        except ValueError:
+        except (ValueError, TypeError):
             print("warning: couldn't read the time zones (second clock uses its HTML offset):", r.stderr.strip())
             _TZ = {}
     return _TZ

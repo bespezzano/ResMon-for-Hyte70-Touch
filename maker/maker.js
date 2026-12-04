@@ -581,14 +581,26 @@ async function save() {
   render({ keepInspector: true });
   status(`Saved screens\\${file}`);
 }
+// taking a page out and back in puts it back where it was (and the start page stays the start page)
 async function setInOrder(on) {
   if (!S.opened) { $('#inorder').checked = false; return alert('Save the page first.'); }
-  const pages = S.order.pages.filter(p => p !== S.opened);
-  if (on) pages.push(S.opened);
+  const f = S.opened, pages = S.order.pages.filter(p => p !== f);
+  let def = S.order.default;
+  if (on) {
+    const back = S.removed && S.removed.file === f ? S.removed : null;
+    pages.splice(back ? Math.min(back.index, pages.length) : pages.length, 0, f);
+    if (back && back.wasDefault) def = f;
+  } else {
+    if (def === f && !confirm(`${f} is the page shown when Rainmeter starts. Take it out of the swipe order anyway?`)) {
+      $('#inorder').checked = true; return;
+    }
+    S.removed = { file: f, index: S.order.pages.indexOf(f), wasDefault: def === f };
+    if (def === f) def = null;
+  }
   try {
-    const j = await api('/api/order', { pages, default: S.order.default });
+    const j = await api('/api/order', { pages, default: def });
     S.order = { pages: j.pages, default: j.default };
-    status(on ? `${S.opened} is now the last page in the swipe order` : `${S.opened} is out of the swipe order`);
+    status(on ? `${f} is in the swipe order (page ${j.pages.indexOf(f) + 1} of ${j.pages.length})` : `${f} is out of the swipe order`);
   } catch (e) { status('pages.txt: ' + e.message, 'bad'); }
 }
 async function install() {
