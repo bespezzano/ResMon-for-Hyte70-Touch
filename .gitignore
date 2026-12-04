@@ -19,3 +19,7 @@ __pycache__/
 
 # panel maker: earlier versions of saved pages
 maker/backups/
+
+# Claude plan usage (rainmeter/claude_usage.py)
+claude-usage.json
+claude-usage.json.tmp

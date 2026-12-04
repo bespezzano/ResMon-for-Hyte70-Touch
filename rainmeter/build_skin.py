@@ -59,6 +59,10 @@ TEXT_DY = 0          # vertical calibration of String meters vs Chrome's text bo
 MAX = {"CPUTEMP": 110, "HDDTEMP": 110, "GPUTEMP": 100, "CPUTEMP_F": 230, "GPUTEMP_F": 230,
        "UPSPEED": 100, "DOWNSPEED": 100}
 DEC = {"CPUCLOCK_G": 2, "GPUCLOCK_G": 2, "RAM_GB": 1, "RAMTOTAL_GB": 1, "RAMVALID_GB": 1}
+# Claude plan usage (claude.lua): % used, % projected at the reset, % of the window gone by; the other CLAUDE_* keys
+# are text (reset and run-out times, last update)
+CLAUDE_NUM = ("CLAUDE_SESSION", "CLAUDE_WEEK", "CLAUDE_SESSION_PROJ", "CLAUDE_WEEK_PROJ",
+              "CLAUDE_SESSION_PACE", "CLAUDE_WEEK_PACE")
 DERIVED = {"CPUCLOCK_G": ("CPUCLOCK", "/1000"), "GPUCLOCK_G": ("GPUCLOCK", "/1000"),
            "CPUTEMP_F": ("CPUTEMP", "*9/5+32"), "GPUTEMP_F": ("GPUTEMP", "*9/5+32")}
 MEM = {"RAM_GB": "mMemUsed/1073741824", "RAMTOTAL_GB": "mMemTotal/1073741824",
@@ -522,6 +526,8 @@ def build(design, size=None, out=None, pages=None, index=0, gear=False):
     wx_num = set()                        # WX_* keys used in formulas (default 0, not "--")
     game = {}                             # GAME_* keys (variables set by game.lua from gameinfo.ps1) -> image size
     np_ = {}                              # NP_* keys (now playing; variables set by np.lua) -> image size
+    claude = set()                        # CLAUDE_* text keys (variables set by claude.lua)
+    today = {}                            # weekday labels (data-today): %w day -> [(meter, colour, its colour, weight, its weight)]
     buttons = []                          # touch buttons, drawn last so they sit on top of everything
     tz_area, tz, tz_day = [], None, []    # data-action="timezone": tap the clock to see another time zone
     anim_icons = []                       # animated weather icon slots (weather.json "animate_icons")
@@ -680,6 +686,8 @@ UpdateDivider=1
             mx = float(d.get("max", 100)); rng = float(d.get("range", 0)) * scale
             if key.startswith("WX_"):
                 weather.add(key); wx_num.add(key)
+            elif key.startswith("CLAUDE_"):       # set by claude.lua (the pace dot); 0 until it runs
+                variables.setdefault(key, "0")
             fill = tc(rgba(d.get("fill", "#fff"))); stroke = tc(rgba(d.get("stroke", "#000")))
             sw = float(d.get("strokeWidth", 0)) * scale; rr = w / 2
             meters.append(f"""[mk{i}]
@@ -887,6 +895,13 @@ H={h - 1}
         if r.get("colorVar"):                       # data-color-var: the colour comes from a variable (e.g. set by wx.lua)
             variables.setdefault(r["colorVar"], rm(col))
         size = r["size"]
+        weight = str(r["weight"])
+        if r.get("today"):
+            # a weekday label (data-today, Monday 1 ... Sunday 7): mWeekday switches its colour and weight on that day
+            tcol = rgba(r.get("todayColor") or "#FFB547")
+            variables[f"fw_{nm}"] = weight
+            today.setdefault(int(r["today"]) % 7, []).append((nm, col, tcol, r["weight"], int(r.get("todayWeight") or 700)))
+            weight = f"#fw_{nm}#"
         y = round(r["y"] + TEXT_DY * size / 100)
         align = {"left": "Left", "right": "Right", "center": "Center"}[r["anchor"]]
         x = {"Left": r["x"], "Right": r["x"] + r["w"], "Center": r["x"] + r["w"] / 2}[align]
@@ -938,6 +953,9 @@ H={h - 1}
                 src = "MeasureName=mSysTempF\n"
             elif key.startswith("WX_"):
                 weather.add(key)
+                src = f"Text=#{key}#\n"
+            elif key.startswith("CLAUDE_") and key not in CLAUDE_NUM:
+                claude.add(key)
                 src = f"Text=#{key}#\n"
             elif key.startswith("GAME_"):
                 game.setdefault(key, "")
@@ -1001,7 +1019,7 @@ Meter=String
 Y={y}
 StringAlign={align}
 FontFace={r['font']}
-FontWeight={r['weight']}
+FontWeight={weight}
 FontSize={size * PT:.2f}
 StringStyle={'Italic' if r['italic'] else 'Normal'}
 FontColor={('#' + r['colorVar'] + '#') if r.get('colorVar') else f'[#col_{nm}[#DarkTheme]]'}
@@ -1091,7 +1109,7 @@ DynamicVariables=1
             f = f"r_{safe(DERIVED[key][0])}{DERIVED[key][1]}"
         elif key in MEM:
             f = MEM[key]
-        elif key.startswith(("GAME_", "NP_")):     # numeric value set by game.lua / np.lua
+        elif key.startswith(("GAME_", "NP_", "CLAUDE_")):     # numeric value set by game.lua / np.lua / claude.lua
             variables.setdefault(key, "0")
             f = f"#{key}#\nDynamicVariables=1"
         else:
@@ -1104,6 +1122,33 @@ DynamicVariables=1
                       f"IfTrueAction{sfx}={''.join(a for a, _ in acts)}\n"
                       f"IfFalseAction{sfx}={''.join(b for _, b in acts)}\n")
         sensor_ms.append(f"[v_{safe(key)}]\nMeasure=Calc\nFormula={f}\n{conds}")
+
+    # weekday labels: mWeekday (%w, Sunday 0) gives today's its highlight and the others their own look
+    if today:
+        ms = "[mWeekday]\nMeasure=Time\nFormat=%w\nUpdateDivider=60\n"
+        for n, (d, labels) in enumerate(sorted(today.items())):
+            sfx = "" if n == 0 else str(n + 1)
+            on = "".join(f'[!SetVariable col_{m}1 "{rm(tc_)}"][!SetVariable col_{m}0 "{rm(light(tc_))}"][!SetVariable fw_{m} {tw}]'
+                         for m, c, tc_, w, tw in labels)
+            off = "".join(f'[!SetVariable col_{m}1 "{rm(c)}"][!SetVariable col_{m}0 "{rm(light(c))}"][!SetVariable fw_{m} {w}]'
+                          for m, c, tc_, w, tw in labels)
+            ms += (f"IfMatch{sfx}=^{d}$\nIfMatchAction{sfx}={on}[!UpdateMeter *][!Redraw]\n"
+                   f"IfNotMatchAction{sfx}={off}[!UpdateMeter *][!Redraw]\n")
+        measures.append(ms)
+    # Claude plan usage (CLAUDE_*): claude-usage.ps1 fetches it every few minutes with the terminal CLI's sign-in
+    # (and rainmeter/claude_usage.py, Claude Code's status line, saves it too); claude.lua reads what they save
+    if claude or any(k.startswith("CLAUDE_") for k in keys):
+        for f in ("claude.lua", "claude-usage.ps1"):
+            copy_res(f, out)
+        for k in claude:
+            variables.setdefault(k, "--")
+        cfile = rt("claude-usage.json")
+        measures.append(f"[mClaude]\nMeasure=Script\nScriptFile=#CURRENTPATH#res\\claude.lua\n"
+                        f"File={cfile}\nFetchMinutes=5\nUpdateDivider=30\n")
+        measures.append(f"[mClaudeFetch]\nMeasure=Plugin\nPlugin=RunCommand\nProgram=powershell.exe\n"
+                        f'Parameter=-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File '
+                        f'"#CURRENTPATH#res\\claude-usage.ps1" -Out "{cfile}"\n'
+                        f"State=Hide\nOutputType=ANSI\nTimeout=60000\nFinishAction=[!UpdateMeasure mClaude]\n")
 
     lua_want = ",\n".join(f'  {safe(k)} = {{{", ".join(json.dumps(l.lower()) for l in v)}}}' for k, v in raw.items())
     with open(os.path.join(res, "map.lua"), "w", encoding="utf-8", newline="\n") as fh:

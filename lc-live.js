@@ -10,7 +10,9 @@
    Extras the L-Connect screen can't do:
      data-sensor="HW:<HWiNFO label>"     any value HWiNFO exports to the gadget registry
      data-decimals="1"                   override number formatting on text slots
-     data-warn="85" data-warn-color="#F44"  switch colour at a threshold (text, bar, arc, needle) */
+     data-warn="85" data-warn-color="#F44"  switch colour at a threshold (text, bar, arc, needle)
+     data-today="1".."7" on a label (Monday 1 ... Sunday 7): on that weekday it takes data-today-color (on it or on
+       an element around it) and data-today-weight (default 700, bold); a week strip of MON ... SUN */
 (function () {
   'use strict';
   const num = (v, d) => (v === undefined || v === '' || isNaN(+v) ? d : +v);
@@ -310,6 +312,7 @@
     document.querySelectorAll('[data-lc]').forEach(el => {
       for (const k of ['on', 'off', 'gradient', 'color', 'fillColor', 'warnColor', 'fill', 'stroke']) if (el.dataset[k]) el.dataset[k] = flipAny(el.dataset[k]);
     });
+    document.querySelectorAll('[data-today-color]').forEach(el => { el.dataset.todayColor = flipAny(el.dataset.todayColor); });
   }
   // &tall=<px> (build_skin.py, for screens taller in proportion than the design, such as the Y70 Touch Infinite):
   // the page is made that tall and the extra height is shared equally by the gaps between panels and the space
@@ -351,11 +354,18 @@
     return Object.assign(box(rg.getBoundingClientRect()), {
       text: el.innerText.trim(), live: d.lc === 'text', sensor: d.sensor, sub: d.sub, decimals: d.decimals,
       warn: d.warn, warnColor: d.warnColor, colorVar: d.colorVar, anchor, chained,
+      today: d.today, todayColor: todayOf(el).color, todayWeight: todayOf(el).weight,
       // data-lines: the text is clipped to the element's width (and wraps to that many lines, ending in "…")
       lines: d.lines ? +d.lines : undefined, clipW: d.lines ? box(el.getBoundingClientRect()).w : undefined,
       lineH: d.lines ? parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2 : undefined,
       font: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), size: parseFloat(cs.fontSize),
       weight: +cs.fontWeight, italic: cs.fontStyle === 'italic', color: cs.color, group: groupOf(el) });
+  }
+  // a weekday label's highlight: its own data-today-color / -weight, or the nearest element's around it
+  function todayOf(el) {
+    if (!el.dataset.today) return {};
+    const c = el.closest('[data-today-color]'), w = el.closest('[data-today-weight]');
+    return { color: c ? c.dataset.todayColor : '#FFB547', weight: w ? +w.dataset.todayWeight : 700 };
   }
   function groupOf(el) { const g = el.closest('[data-group]'); return g ? g.dataset.group : undefined; }
   // each group's area: everything inside it, plus 40 px for shadows
@@ -373,10 +383,12 @@
   }
   function exportGeometry() {
     const runs = [], hide = new Set();
-    document.querySelectorAll('[data-lc="text"]').forEach(el => {
+    // live text, and weekday labels (data-today), whose colour the skin changes: each a String meter
+    document.querySelectorAll('[data-lc="text"], [data-lc="label"][data-today]').forEach(el => {
       if (hide.has(el)) return;
       const anchor = anchorOf(el), r = textRun(el, anchor, false);
       if (r) runs.push(r); hide.add(el);
+      if (el.dataset.lc !== 'text') return;
       // units that follow a growing value on the same line move with it (only inside a line container,
       // never for absolutely positioned slots, whose neighbours are independent elements)
       if (anchor !== 'left' || el.parentElement === stage || getComputedStyle(el).position === 'absolute') return;
@@ -436,6 +448,18 @@
   }
 
   // preview in a browser
+  // weekday labels: today's in its highlight colour and weight (the skin does the same; see build_skin.py)
+  function todays() {
+    const wd = (new Date().getDay() + 6) % 7 + 1;
+    document.querySelectorAll('[data-today]').forEach(el => {
+      if (el._lcBase === undefined) el._lcBase = [el.style.color, el.style.fontWeight];
+      const t = todayOf(el), on = +el.dataset.today === wd;
+      el.style.color = on ? t.color : el._lcBase[0];
+      el.style.fontWeight = on ? String(t.weight) : el._lcBase[1];
+    });
+  }
+  todays();
+  setInterval(todays, 60000);
   window.addEventListener('resize', fit);
   fit();
   setInterval(() => document.querySelectorAll('[data-lc="needle"][data-sensor="TIME"], [data-lc="text"][data-sensor="TIME"]').forEach(el => el.dataset.lc === 'text' ? text(el) : needle(el)), 250);

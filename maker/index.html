@@ -9,36 +9,42 @@
 <body>
 <header>
   <b class="brand">Panel maker</b>
-  <button id="new">New page</button>
-  <span class="sep"></span>
-  <label>Name <input id="name" size="14" spellcheck="false"></label>
-  <button id="save" class="primary" title="Ctrl+S">Save</button>
-  <button id="install" title="Rebuild the skin and put it on the screen (install-skin.ps1)">Install</button>
-  <span class="sep"></span>
-  <button id="undo" title="Ctrl+Z">Undo</button>
-  <button id="redo" title="Ctrl+Y">Redo</button>
+  <div class="grp">
+    <label class="file">screens\<input id="name" size="14" spellcheck="false" aria-label="Page name">.html</label>
+    <button id="save" class="primary" title="Ctrl+S">Save</button>
+    <button id="new">New page</button>
+  </div>
+  <div class="grp">
+    <button id="undo" title="Ctrl+Z">Undo</button>
+    <button id="redo" title="Ctrl+Y">Redo</button>
+  </div>
   <span id="status"></span>
+  <button id="install" title="Rebuild the skin and put it on the screen (install-skin.ps1)">Install on the screen</button>
 </header>
 <main>
   <aside id="left">
-    <div class="head">Pages <span class="hint">swipe order</span></div>
-    <ol id="pagelist"></ol>
-    <p class="hint">Click a page to open it. Drag to change the order; <b>Show</b> puts a page in the swipe order;
-      <b>Home</b> is the page shown when Rainmeter starts.</p>
-    <div class="head">Panels <button id="addpanel" class="small">+ Add panel</button></div>
-    <ol id="panels"></ol>
-    <p class="hint">Drag to reorder. Click a panel, or anything in the preview, to edit it. In the preview, click again
-      on the same spot to pick what's underneath; drag to move; arrow keys nudge (Shift: 10 px).</p>
+    <div class="head">Pages <span class="hint">in swipe order</span></div>
+    <div id="tree" role="tree" aria-label="Pages, panels, groups and elements"></div>
+    <div class="row adds"><button id="newpanel" class="small" title="An empty frame">+ New panel</button>
+      <button id="addpanel" class="small" title="A ready-made panel from one of your pages">Copy from a page…</button></div>
+    <p class="hint">Drag pages to change the swipe order, and panels to change their order. In the preview, a click
+      picks a group, a double-click one of its elements, and another click on the same spot what's underneath.
+      Esc goes one level up.</p>
+  </aside>
+  <aside id="tools">
+    <div class="head">Add</div>
+    <p class="hint">Goes into the selected panel, or a new one. Each piece stays separate, so you can still change it.</p>
+    <div id="toolList"></div>
   </aside>
   <section id="center">
     <div class="zoom"><button id="zout" class="small">−</button><span id="zval"></span><button id="zin" class="small">+</button></div>
     <div id="viewport"><div id="frames"><iframe class="pv" title="Preview"></iframe><iframe class="pv back" title="Preview"></iframe></div></div>
   </section>
-  <aside id="right"><div id="inspector"></div></aside>
+  <aside id="right"><nav id="crumbs" aria-label="Selection"></nav><div id="inspector"></div></aside>
 </main>
 
 <dialog id="library">
-  <div class="head">Add a panel <button class="small" data-close>Close</button></div>
+  <div class="head">Copy a panel from a page <button class="small" data-close>Close</button></div>
   <p class="hint">Panels from your pages. It goes below the selected panel (or at the end).</p>
   <div id="libList"></div>
 </dialog>
@@ -47,8 +53,8 @@
   <pre id="log"></pre>
 </dialog>
 
-<datalist id="sensors"></datalist>
 <script src="page.js"></script>
+<script src="presets.js"></script>
 <script src="maker.js"></script>
 </body>
 </html>

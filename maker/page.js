@@ -269,11 +269,13 @@ const MK = {};
     }
     // scripts the source design loads that this one doesn't (e.g. ../wx-icons.js for weather icons)
     const srcs = [...src.post.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
-    for (const s of srcs) {
-      if (target.post.includes(`src="${s}"`)) continue;
-      target.post = target.post.replace(/<script src="\.\.\/lc-live\.js"><\/script>/,
-        m => `<script src="${s}"></script>\n${m}`);
-    }
+    for (const s of srcs) MK.ensureScript(target, s);
     return p;
+  };
+
+  // a script the design has to load (before lc-live.js), added once
+  MK.ensureScript = function (page, s) {
+    if (page.post.includes(`src="${s}"`)) return;
+    page.post = page.post.replace(/<script src="\.\.\/lc-live\.js"><\/script>/, m => `<script src="${s}"></script>\n${m}`);
   };
 })();

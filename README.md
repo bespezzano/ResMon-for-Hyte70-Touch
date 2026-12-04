@@ -405,6 +405,8 @@ the design in a browser: it shows with sample values. A few things work that L-C
 - `data-warn="85" data-warn-color="#FF3B3B"` switches colour above a threshold (text, bars, arcs, needles).
 - `data-decimals="1"` sets the number of decimals on a text slot.
 - `data-max="auto"` makes a chart scale to its own peak (good for network).
+- `data-lc="label" data-today="1"` (Monday 1 ... Sunday 7) marks a weekday label: on that day it takes the colour
+  and weight from `data-today-color` / `data-today-weight` on it or a parent (default `#FFB547`, 700).
 - Layout can use flexbox and any CSS, and there's no 1 MB frame limit. Fonts must be installed on this PC.
 
 ### The panel maker
@@ -422,15 +424,71 @@ It opens `http://127.0.0.1:8765/maker/`, served only to this PC. Stop it with Ct
   **New page**. Drag the pages to reorder them. **Show** puts a page in the swipe order, and **Home** picks the page
   shown when Rainmeter starts. These changes go straight into `pages.txt`. Settings has no number: you open it by
   swiping up.
-- **Panels** are listed below the pages. Drag them to reorder, and they restack with their gaps. Set a panel's name, accent colour, height and gap on the right.
-- **+ Add panel** copies a panel from any of your pages, with the styles it needs. Where the page you're editing
-  styles a class differently, the copy's class gets renamed (`stat` → `stat-weather`), so neither look changes.
-- **Inside a panel**, click anything in the preview. Click again on the same spot to pick what's underneath. You
-  can change its sensor and format, sample value, colour, size and warning threshold; edit fixed text; drag it, or
-  nudge it with the arrow keys (Shift: 10 px); and duplicate, delete or move it to another panel. *Add to this panel*
-  places a new value, caption, title, bar, gauge or chart. The *HTML* box covers anything else.
+- **Panels** are listed below the pages. Drag them to reorder, and they restack with their gaps. The selected
+  panel's properties show under the list: name, background, edge colour and width, accent colour, height and gap.
+- **+ New panel** adds an empty frame below the selected panel. **Copy from a page…** copies a ready-made panel from
+  any of your pages, with the styles it needs. Where the page you're editing styles a class differently, the copy's
+  class gets renamed (`stat` → `stat-weather`), so neither look changes.
+- **The Add toolbar** (next to Pages) has ready-made items, with styles taken from the pages:
+  - **CPU**, **GPU**, **Memory**, **Network**: the name (a "CPU" title with the processor's model beside it),
+    temperature, load, power, clock, fans, RAM, VRAM, download and upload, as *Value* (caption, number and unit),
+    *Bar*, *Arc*, *Temp + load* (the two gauges on the home page), *History* (a chart) or *Value + chart*.
+  - **Time**: the clock, day and date together as on the home page, or the clock (large, with seconds, small), the day
+    and the date on their own. *Day → Week* is a MON ... SUN strip with today in a highlight colour and bold; set
+    the colour and weight in the element's *Today* fields.
+  - **Weather**: titles, current weather (large or compact), high/low/sunrise/sunset, feels/humidity/wind/rain, the UV
+    scale, the next 24 hours and a 3- or 5-day forecast. Adding one also makes the page load `wx-icons.js`.
+  - **Gaming**: the Steam banner, game name, playtime, achievements and the framerate (large, value or history).
+  - **Music**: titles (with the player's name), cover art, track, progress, controls, volume and output, spectrum and
+    recently played.
+  - **Claude**: your Claude plan usage: the current session (5-hour) and this week, as *Value*, *Bar*, *Arc* or
+    *Two arcs*, plus when each resets (time left or the clock time) and how old the numbers are. *Bar + pace* adds a
+    dot under the bar where usage would be if spread evenly over the window: past the dot, you're using it faster than
+    it lasts. The forecast items show when each limit runs out at the current rate (*Runs out*: "in 2h 10m", a time,
+    or "after reset") and the % it will reach by the reset (*At reset*, red from 100 %). See below.
+
+  An item goes into the selected panel (or a new panel named after its section) as a group: beside the last
+  one if there's room, else underneath, and the panel grows to fit. Each piece of the group is a separate element, so
+  you can still change any of it, but the group moves together (hold Alt to drag or nudge one piece alone). Select
+  any piece to scale the whole group (*Scale %*, or −10 % / +10 %): positions, fonts, sizes and meter thickness all
+  follow. *Ungroup* makes the pieces independent. The pieces share a `data-item` attribute.
+- **Elements**: while a panel is selected, the right side lists what's in it, with buttons to add a *Label* (fixed
+  text), *Title*, *Text* (a sensor's value, the clock or the date), *Bar*, *Arc*, *Chart* or *Divider*. Click an
+  element in the list or in the preview (click again on the same spot to pick what's underneath) and its properties
+  show below the list: sensor and format, sample value, colour, size, fill and warning threshold, and fixed text.
+  Drag it, or nudge it with the arrow keys (Shift: 10 px); duplicate, delete or move it to another panel. Esc goes
+  back to the panel. The *HTML* box covers anything else.
 - **Save** writes `screens\<name>.html`, keeping the previous version in `maker\backups\`, and **Install** runs `install-skin.ps1`. Undo and redo use Ctrl+Z and Ctrl+Y, and
   Ctrl+S saves.
+
+**Claude usage.** The skin fetches your session (5-hour) and weekly usage every 5 minutes with
+`rainmeter\claude-usage.ps1`, using the sign-in of the Claude Code terminal CLI (`%USERPROFILE%\.claude\.credentials.json`;
+Pro and Max plans). It saves it to `claude-usage.json` in the ResMon folder (gitignored), which the skin reads every
+30 seconds. Sign in once by running `claude` in a terminal. The desktop app's own sign-in can't be used, and the
+desktop app doesn't run status lines.
+
+The stored login lasts about 8 hours. The script renews it the way the CLI does, and saves the new one back, so the
+CLI stays signed in too. Before saving, it copies the old file to `.credentials.json.resmon-bak`. A renewal uses up
+the old refresh token, so if the CLI renews at exactly the same moment, one of them may need `/login` again. The
+renewal itself lasts about four weeks; after that, or if it's revoked, run `claude` and `/login`. Until then the skin
+keeps the last numbers, and the last-updated text says why, e.g. "3 h ago (sign in again: run claude)". A window
+whose reset time has passed shows 0 %. The services it asks aren't officially documented, so a Claude Code update
+could change them.
+
+The forecast uses the rate of use over the last hour for the session and the last day for the week. The fetcher keeps
+the readings (`hist` in `claude-usage.json`) for 26 hours. With too few readings, it uses the average since the window
+started. Until enough of the window has passed (20 minutes for the session, 3 hours for the week), it shows "--".
+The skin only fetches while a page with Claude items is on screen, so readings can have gaps. It's an estimate from
+your own pace, not a figure from Anthropic.
+
+The CLI's status line can save the same numbers whenever you use `claude` in a terminal. Add this to
+`%USERPROFILE%\.claude\settings.json`, with your own path:
+
+```json
+"statusLine": {"type": "command", "command": "python -I \"<ResMon folder>\\rainmeter\\claude_usage.py\""}
+```
+
+For the packaged skin, the file goes in `%APPDATA%\Rainmeter\ResMon\claude-usage.json` (`--out` for the status line).
 
 The editor keeps a page flat, the way the builder reads it. Each piece belongs to the panel it starts in, and the
 gap between two panels is split at its middle. Anything not placed by absolute position is kept as it is, at the

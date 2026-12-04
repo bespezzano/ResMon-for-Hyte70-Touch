@@ -11,10 +11,105 @@ const FORMATS = {
   DATE: ['Y-M-D', 'Y', 'M', 'D', 'D_num', 'M_en', 'M_full'],
   DAY: ['', 'Day_full', 'Num'],
 };
+// what each format shows: an example (from now) and its name
+function formatLabel(sen, o) {
+  const n = new Date(), p = v => String(v).padStart(2, '0'), h12 = n.getHours() % 12 || 12;
+  const day = n.toLocaleDateString('en-GB', { weekday: 'long' }), mon = n.toLocaleDateString('en-GB', { month: 'long' });
+  const ex = {
+    TIME: { 'h:m:s': [`${p(n.getHours())}:${p(n.getMinutes())}:${p(n.getSeconds())}`, 'hours, minutes and seconds'],
+      'h:m': [`${p(n.getHours())}:${p(n.getMinutes())}`, 'hours and minutes'], h_24: [p(n.getHours()), 'hour, 24-hour'],
+      h_12: [p(h12), 'hour, 12-hour'], m: [p(n.getMinutes()), 'minutes'], s: [p(n.getSeconds()), 'seconds'] },
+    DATE: { 'Y-M-D': [`${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`, 'full date'], Y: [n.getFullYear(), 'year'],
+      M: [p(n.getMonth() + 1), 'month number'], D: [p(n.getDate()), 'day of the month, 2 digits'],
+      D_num: [n.getDate(), 'day of the month'], M_en: [mon.slice(0, 3), 'month, short'], M_full: [mon, 'month'] },
+    DAY: { '': [day.slice(0, 3), 'weekday, short'], Day_full: [day, 'weekday'], Num: [n.getDay(), 'weekday number, Sunday 0'] },
+  }[sen][o];
+  return ex ? `${ex[0]}  ·  ${ex[1]}` : o;
+}
 const KNOWN = ['CPULOAD', 'CPUTEMP', 'CPUPWR', 'CPUCLOCK', 'CPUCLOCK_G', 'CPUFAN', 'CPUMODEL', 'GPULOAD', 'GPUTEMP',
   'GPUHOTSPOT', 'GPUMEMTEMP', 'GPUPWR', 'GPUCLOCK', 'GPUCLOCK_G', 'GPUFAN', 'GPUFAN2', 'GPURAMLOAD', 'GPUMODEL', 'RAMLOAD',
   'RAM_GB', 'RAMTOTAL_GB', 'DOWNSPEED', 'DOWNSPEED_UNIT', 'UPSPEED', 'UPSPEED_UNIT', 'FPS', 'TIME', 'DATE', 'DAY', 'APM',
-  'TEMP_UNIT', 'HW:'];
+  'TEMP_UNIT', 'CLAUDE_SESSION', 'CLAUDE_WEEK', 'CLAUDE_SESSION_RESET', 'CLAUDE_WEEK_RESET', 'CLAUDE_SESSION_RESET_AT',
+  'CLAUDE_WEEK_RESET_AT', 'CLAUDE_UPDATED', 'CLAUDE_SESSION_OUT', 'CLAUDE_WEEK_OUT', 'CLAUDE_SESSION_OUT_AT',
+  'CLAUDE_WEEK_OUT_AT', 'CLAUDE_SESSION_PROJ', 'CLAUDE_WEEK_PROJ', 'CLAUDE_SESSION_PACE', 'CLAUDE_WEEK_PACE', 'HW:'];
+// the Sensor list: what each sensor shows, in groups (numbered families, like WX_H3_TEMP, are matched below)
+const SENSOR_GROUPS = [
+  ['CPU', {
+    CPULOAD: 'Load, %', CPUTEMP: 'Temperature (in the unit the settings pick)', CPUTEMP_F: 'Temperature, always °F',
+    CPUPWR: 'Power, W', CPUCLOCK: 'Clock, MHz', CPUCLOCK_G: 'Clock, GHz', CPUFAN: 'Fan, RPM', CPUMODEL: 'Name' }],
+  ['GPU', {
+    GPULOAD: 'Load, %', GPUTEMP: 'Temperature (in the unit the settings pick)', GPUTEMP_F: 'Temperature, always °F',
+    GPUHOTSPOT: 'Hot spot temperature', GPUMEMTEMP: 'Memory temperature', GPUPWR: 'Power, W', GPUCLOCK: 'Clock, MHz',
+    GPUCLOCK_G: 'Clock, GHz', GPUFAN: 'Fan, RPM', GPUFAN2: 'Second fan, RPM', GPURAMLOAD: 'Memory used, %',
+    GPURAM: 'Memory used, MB', GPUMODEL: 'Name' }],
+  ['Memory', { RAMLOAD: 'RAM used, %', RAM_GB: 'RAM used, GB', RAMVALID_GB: 'RAM free, GB', RAMTOTAL_GB: 'RAM installed, GB' }],
+  ['Network', { DOWNSPEED: 'Download speed', DOWNSPEED_UNIT: 'Download speed unit (KB/s, MB/s…)', UPSPEED: 'Upload speed',
+    UPSPEED_UNIT: 'Upload speed unit (KB/s, MB/s…)' }],
+  ['Units', { TEMP_UNIT: 'CPU/GPU temperature unit (°C or °F)', WX_TEMP_UNIT: 'Weather temperature unit', WIND_UNIT: 'Wind speed unit' }],
+  ['Time', { TIME: 'Clock (pick the format)', DATE: 'Date (pick the format)', DAY: 'Weekday (pick the format)', APM: 'AM or PM' }],
+  ['Game', { FPS: 'Frames per second', GAME_NAME: 'Name', GAME_SOURCE: 'Where it was found (Steam)', GAME_LOGO: 'Logo (image)',
+    GAME_HERO: 'Banner (image)', GAME_SESSION: 'Time played this session', GAME_TOTAL: 'Total hours played',
+    GAME_RECENT: 'Hours in the last 2 weeks', GAME_ACH: 'Achievements (12 / 40)', GAME_ACH_PCT: 'Achievements unlocked, %',
+    GAME_ACH_NEXT: 'Next achievement to get' }],
+  ['Music', { NP_TITLE: 'Song title', NP_ARTIST: 'Artist', NP_ALBUM: 'Album', NP_ART: 'Album art (image)',
+    NP_SOURCE: 'App or site playing', NP_DEVICE: 'Audio output device', NP_POS: 'Position in the song', NP_DUR: 'Song length',
+    NP_PROGRESS: 'Progress through the song, %', NP_PLAYICON: 'Play/pause icon', NP_VOL: 'Volume', NP_VOLPCT: 'Volume, %',
+    NP_VOLICON: 'Volume icon', NP_THUMB: 'Volume slider knob' }],
+  ['Weather', { WX_PLACE: 'Place name', WX_TEMP: 'Temperature now', WX_FEELS: 'Feels like', WX_COND: 'Conditions (e.g. Light drizzle)',
+    WX_ICON: 'Icon for now', WX_HIGH: "Today's high", WX_LOW: "Today's low", WX_POP: 'Chance of rain, %', WX_HUM: 'Humidity, %',
+    WX_WIND: 'Wind speed', WX_SUNRISE: 'Sunrise', WX_SUNSET: 'Sunset', WX_UV: 'UV index now', WX_UV_LABEL: 'UV level now (Low, High…)',
+    WX_UV_PEAK: 'Highest UV in the next 24 h', WX_UV_PEAK_TIME: 'Time of the highest UV', WX_UV_POS: 'UV dot on the 0–11 scale' }],
+  ['Claude', {
+    CLAUDE_SESSION: 'Current session used, %', CLAUDE_SESSION_RESET: 'Session resets in…', CLAUDE_SESSION_RESET_AT: 'Session reset time',
+    CLAUDE_SESSION_OUT: 'Session runs out in… (at the current rate)', CLAUDE_SESSION_OUT_AT: 'Time the session runs out',
+    CLAUDE_SESSION_PROJ: 'Session % at reset (at the current rate)', CLAUDE_SESSION_PACE: 'Share of the session gone by, %',
+    CLAUDE_WEEK: 'This week used, %', CLAUDE_WEEK_RESET: 'Week resets in…', CLAUDE_WEEK_RESET_AT: 'Week reset day and time',
+    CLAUDE_WEEK_OUT: 'Week runs out in… (at the current rate)', CLAUDE_WEEK_OUT_AT: 'Time the week runs out',
+    CLAUDE_WEEK_PROJ: 'Week % at reset (at the current rate)', CLAUDE_WEEK_PACE: 'Share of the week gone by, %',
+    CLAUDE_UPDATED: 'When the numbers were last updated' }],
+  // the settings page's choices (settings.inc): SET_TempUnits is the one built for the page's °C/°F switch
+  ['Settings', { SET_DarkTheme: 'Dark theme (1) or light (0)', SET_Transparency: 'See-through background (1 on, 0 off)',
+    SET_BgOpacity: 'Page background, % solid', SET_PanelOpacity: 'Panels, % solid', SET_AnimWeather: 'Animated weather icons (1/0)',
+    SET_AnimGaming: 'Animated gaming banner (1/0)', SET_AnimMusic: 'Music spectrum (1/0)', SET_TempUnits: 'Temperature units (°C / °F)',
+    SET_TempF: 'Weather in °F (1) or °C (0)', SET_SysTempF: 'CPU/GPU in °F (1), °C (0), or as the weather (-1)',
+    SET_WindMph: 'Wind in mph (1) or km/h (0)', SET_Clock12: '12-hour clock (1) or 24-hour (0)',
+    SET_AltCity: 'The city tapping the clock shows', SET_WxCity: 'Weather location', SET_GpuLoad: 'Game detection: GPU load, %' }],
+  ['HWiNFO', { 'HW:': 'Any HWiNFO value: add its HWiNFO label after HW: (e.g. HW:GPU Hot Spot Temperature)' }],
+];
+// the numbered families: the weather's 8 forecast columns and 5 days, and the last 6 songs played
+const upTo = (k, i) => Array.from({ length: k }, (_, j) => j + 1).flatMap(i);
+upTo(8, i => ['TIME', 'ICON', 'TEMP', 'POP'].map(f => `WX_H${i}_${f}`)).forEach(k => { SENSOR_GROUPS[8][1][k] = ''; });
+upTo(5, i => ['DAY', 'ICON', 'HIGH', 'LOW', 'POP'].map(f => `WX_D${i}_${f}`)).forEach(k => { SENSOR_GROUPS[8][1][k] = ''; });
+upTo(6, i => ['TITLE', 'ARTIST', 'ART', 'AGO'].map(f => `NP_H${i}_${f}`)).forEach(k => { SENSOR_GROUPS[7][1][k] = ''; });
+const SENSOR_INFO = {}, SENSOR_GROUP = {};
+SENSOR_GROUPS.forEach(([g, o]) => Object.keys(o).forEach(k => { SENSOR_INFO[k] = o[k]; SENSOR_GROUP[k] = g; }));
+function sensorInfo(s) {
+  if (SENSOR_INFO[s]) return SENSOR_INFO[s];
+  let m;
+  if ((m = /^WX_H(\d)_(TIME|ICON|TEMP|POP)$/.exec(s)))
+    return `Forecast ${m[1]} (every 3 h): ${{ TIME: 'time', ICON: 'icon', TEMP: 'temperature', POP: 'chance of rain' }[m[2]]}`;
+  if ((m = /^WX_D(\d)_(DAY|ICON|HIGH|LOW|POP)$/.exec(s)))
+    return `Day ${m[1]}: ${{ DAY: 'weekday', ICON: 'icon', HIGH: 'high', LOW: 'low', POP: 'chance of rain' }[m[2]]}`;
+  if ((m = /^NP_H(\d)_(TITLE|ARTIST|ART|AGO)$/.exec(s)))
+    return `Played ${m[1]} ${m[1] === '1' ? 'song' : 'songs'} ago: ${{ TITLE: 'title', ARTIST: 'artist', ART: 'album art (image)', AGO: 'how long ago' }[m[2]]}`;
+  if (s.startsWith('SET_')) return `The ${s.slice(4)} setting`;
+  if (s.startsWith('HW:')) return 'HWiNFO value';
+  return '';
+}
+function sensorGroup(s) {
+  return SENSOR_GROUP[s] || (s.startsWith('HW:') ? 'HWiNFO' : s.startsWith('SET_') ? 'Settings' : s.startsWith('WX_') ? 'Weather'
+    : s.startsWith('NP_') ? 'Music' : s.startsWith('GAME_') ? 'Game' : s.startsWith('CLAUDE_') ? 'Claude' : 'Other');
+}
+const GROUP_ORDER = [...SENSOR_GROUPS.map(g => g[0]), 'Other'];
+// the list, in group order: each group's own order, then any other sensor the saved pages use (refreshPages)
+function sortSensors(names) {
+  const at = Object.keys(SENSOR_INFO);
+  const rank = s => (at.includes(s) ? at.indexOf(s) : 1e6);
+  return [...new Set(names)].sort((a, b) => GROUP_ORDER.indexOf(sensorGroup(a)) - GROUP_ORDER.indexOf(sensorGroup(b))
+    || rank(a) - rank(b) || a.localeCompare(b, 'en', { numeric: true }));
+}
+let SENSORS = sortSensors([...KNOWN, ...Object.keys(SENSOR_INFO)]);
+
 const PAGE_END = 3700;   // the page dots sit at y 3790: keep panels above this
 
 // ---------- small DOM helper ----------
@@ -58,6 +153,29 @@ function findBlock(id) {
   const i = S.page.free.findIndex(b => b.id === id);
   return i < 0 ? null : { panel: null, block: S.page.free[i], index: i };
 }
+// a group: the pieces of one toolbar item share data-item="<id>" on their outer element, and move and scale together
+const itemOf = html => (/^\s*<[a-z][\w-]*\b[^>]*?\sdata-item="([^"]+)"/i.exec(html || '') || [])[1] || null;
+function groupMates(id) {
+  const f = findBlock(id);
+  if (!f) return [];
+  const g = itemOf(f.block.html);
+  return g ? (f.panel ? f.panel.blocks : S.page.free).filter(b => itemOf(b.html) === g) : [f.block];
+}
+// a block's group (its pieces), or null when it stands alone
+function groupOf(id) { const m = groupMates(id); return m.length > 1 ? m : null; }
+// a group's name: the comment before its first piece (the toolbar writes "CPU temperature (arc)"), else "Group of N"
+function groupName(mates) {
+  const c = mates.map(b => (b.comments || [])[0]).find(Boolean);
+  return (c && c.replace(/^<!--\s*|\s*-->$/g, '').trim()) || `Group of ${mates.length}`;
+}
+function setGroupName(mates, v) {
+  // not "--" (it would end the comment) and no "=" at the ends (that's a panel banner)
+  const t = v.replace(/--+/g, '-').replace(/^[\s=]+|[\s=]+$/g, '');
+  const b = mates.find(x => (x.comments || []).length) || mates[0];
+  b.comments = b.comments || [];
+  if (t) b.comments[0] = `<!-- ${t} -->`;
+  else b.comments.shift();
+}
 const slotsOf = el => [el, ...el.querySelectorAll('*')].filter(x => x.dataset && x.dataset.lc);
 const textsOf = el => [el, ...el.querySelectorAll('*')].filter(x => !x.dataset.lc && !x.closest('[data-lc]') &&
   !x.children.length && x.textContent.trim());
@@ -76,14 +194,24 @@ function describe(b) {
     return `${t}${sen ? ': ' + sen : ''}`;
   }
   const tx = el.textContent.trim().replace(/\s+/g, ' ');
-  return tx ? `text: ${tx.slice(0, 26)}` : (el.className ? `box .${el.className.split(' ')[0]}` : 'box');
+  if (tx) return `text: ${tx.slice(0, 26)}`;
+  if (el.classList.contains('divider') || (!el.children.length && (MK.px(MK.styleGet(el, 'height')) ?? 99) <= 6)) return 'divider';
+  return el.className ? `box .${el.className.split(' ')[0]}` : 'box';
 }
 
 // ---------- preview ----------
 // the designs hide the pointer (cursor:none, for the touch screen): the preview shows it again
 const SEL_CSS = '<style>html, body, * { cursor:default !important } [data-mk^="b"], [data-mk^="b"] * { cursor:move !important }' +
   '[data-mk-sel]{outline:6px solid #FFFFFF !important; outline-offset:3px}' +
-  '[data-mk-sel="p"]{outline:8px dashed #3DE0FF !important}</style>';
+  // the selected panel isn't outlined (it would hide the design): the other panels dim instead
+  '[data-mk-sel="p"]{outline:0 !important}' +
+  // (a panel's elements sit beside its frame, not inside it, so they're marked data-mk-in)
+  '[data-mk]{transition:opacity .15s}' +
+  '[data-mk-focus] [data-mk]:not([data-mk-sel="p"]):not([data-mk-in]){opacity:.28}' +
+  '@media (prefers-reduced-motion:reduce){[data-mk]{transition:none}}' +
+  // one box around a group: solid when the group is selected, dashed when one of its elements is
+  '#mk-gbox{position:absolute; pointer-events:none; z-index:99999; outline:3px dashed #FFFFFF99; outline-offset:10px}' +
+  '#mk-gbox.on{outline:6px solid #FFFFFF}</style>';
 // the preview is drawn twice over: each change loads in the hidden frame (back), which is shown once it has drawn
 let renderTimer = 0, front = document.querySelectorAll('.pv')[0], back = document.querySelectorAll('.pv')[1];
 function renderPreview() {
@@ -104,11 +232,45 @@ function markSelection() {
   const d = pdoc();
   if (!d) return;
   d.querySelectorAll('[data-mk-sel]').forEach(e => e.removeAttribute('data-mk-sel'));
+  d.querySelectorAll('[data-mk-in]').forEach(e => e.removeAttribute('data-mk-in'));
+  // the selected panel (or the one holding the selected element) stays bright; the others dim
+  const pid = S.sel && selPanelId();
+  const pe = pid && d.querySelector(`[data-mk="p${pid}"]`);
+  d.documentElement.toggleAttribute('data-mk-focus', !!pe);
+  if (pe) (S.page.panels.find(p => p.id === pid)?.blocks || []).forEach(b =>
+    d.querySelector(`[data-mk="b${b.id}"]`)?.setAttribute('data-mk-in', ''));
+  d.getElementById('mk-gbox')?.remove();
   if (!S.sel) return;
-  const e = d.querySelector(`[data-mk="${S.sel.t === 'panel' ? 'p' : 'b'}${S.sel.id}"]`);
-  if (e) {
-    e.setAttribute('data-mk-sel', S.sel.t === 'panel' ? 'p' : 'b');
-  }
+  if (pe) pe.setAttribute('data-mk-sel', 'p');
+  if (S.sel.t === 'panel') return;
+  const mates = groupOf(S.sel.id);
+  if (mates) groupBox(d, mates, S.sel.t === 'group');
+  if (S.sel.t !== 'block') return;
+  const e = d.querySelector(`[data-mk="b${S.sel.id}"]`);
+  if (e) e.setAttribute('data-mk-sel', 'b');
+}
+// a box drawn around all of a group's pieces, in the stage's own coordinates
+function groupBox(d, mates, on) {
+  const st = d.getElementById('stage');
+  if (!st) return;
+  const sr = st.getBoundingClientRect(), k = sr.width / 1100 || 1;
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+  mates.forEach(m => {
+    const q = d.querySelector(`[data-mk="b${m.id}"]`)?.getBoundingClientRect();
+    if (!q || (!q.width && !q.height)) return;
+    l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+  });
+  if (l === Infinity) return;
+  const box = d.createElement('div');
+  box.id = 'mk-gbox';
+  if (on) box.className = 'on';
+  box.style.cssText = `left:${(l - sr.left) / k}px; top:${(t - sr.top) / k}px; width:${(r - l) / k}px; height:${(b - t) / k}px`;
+  st.append(box);
+}
+// the panel that's selected, or that holds the selected element
+function selPanelId() {
+  if (!S.sel) return null;
+  return S.sel.t === 'panel' ? S.sel.id : (findBlock(S.sel.id) || {}).panel?.id || null;
 }
 // the element as drawn in the preview (for the values a class gives it)
 function previewEl(blockId, slot) {
@@ -147,21 +309,42 @@ function showPreview(d) {
       const m = el.closest('[data-mk]');
       if (m && !hits.includes(m.dataset.mk)) hits.push(m.dataset.mk);
     }
-    const order = [...hits.filter(k => k[0] === 'b'), ...hits.filter(k => k[0] === 'p')];
-    const cur = S.sel ? (S.sel.t === 'panel' ? 'p' : 'b') + S.sel.id : null;
+    // what's under the pointer, top first: each element's group just before it, then the panel
+    // (keys: g<id of the group's first piece>, b<element id>, p<panel id>)
+    const order = [];
+    hits.filter(k => k[0] === 'b').forEach(k => {
+      const g = groupOf(k.slice(1));
+      if (g && !order.includes('g' + g[0].id)) order.push('g' + g[0].id);
+      order.push(k);
+    });
+    order.push(...hits.filter(k => k[0] === 'p'));
+    const cur = selKey();
     const same = Math.abs(e.clientX - click.x) < 4 && Math.abs(e.clientY - click.y) < 4;
     click = { x: e.clientX, y: e.clientY };
-    let pick;
-    if (same && order.includes(cur)) pick = order[(order.indexOf(cur) + 1) % order.length];
-    else if (cur && cur[0] === 'b' && order.includes(cur)) pick = cur;
+    const top = order.find(k => k[0] === 'b'), topGroup = top && groupOf(top.slice(1));
+    let pick, under = null;
+    // double-click: into the group, the element itself
+    if (e.detail >= 2 && top) pick = top;
+    // the same spot again: what's underneath, but only on release without moving (a drag moves what's selected)
+    else if (same && order.includes(cur)) { pick = cur; under = order[(order.indexOf(cur) + 1) % order.length]; }
+    // already in this group (it, or one of its elements): stay at that level
+    else if (topGroup && cur === 'g' + topGroup[0].id) pick = cur;
+    else if (topGroup && S.sel && S.sel.t === 'block' && topGroup.some(b => b.id === S.sel.id)) pick = top;
     else pick = order[0];
     if (!pick) { select(null); return; }
-    select(pick[0] === 'p' ? { t: 'panel', id: pick.slice(1) } : { t: 'block', id: pick.slice(1) });
-    if (pick[0] === 'b') {
-      const el = d.querySelector(`[data-mk="${pick}"]`), cs = d.defaultView.getComputedStyle(el);
-      const st = d.getElementById('stage');
-      drag = { id: pick.slice(1), el, x0: e.clientX, y0: e.clientY, l0: parseFloat(cs.left) || 0, t0: parseFloat(cs.top) || 0,
-               k: st.getBoundingClientRect().width / 1100, moved: false };
+    const toSel = k => ({ t: { p: 'panel', g: 'group', b: 'block' }[k[0]], id: k.slice(1) });
+    if (pick !== cur) select(toSel(pick));
+    const st = d.getElementById('stage');
+    drag = { els: [], under: under && toSel(under), x0: e.clientX, y0: e.clientY,
+             k: st.getBoundingClientRect().width / 1100, moved: false };
+    if (pick[0] !== 'p') {
+      // a group moves as one; a selected element moves on its own
+      const alone = pick[0] === 'b', id = pick.slice(1);
+      const els = (alone ? [{ id }] : groupMates(id)).map(b => {
+        const el = d.querySelector(`[data-mk="b${b.id}"]`), cs = el && d.defaultView.getComputedStyle(el);
+        return el && { id: b.id, el, l0: parseFloat(cs.left) || 0, t0: parseFloat(cs.top) || 0 };
+      }).filter(Boolean);
+      Object.assign(drag, { id, els, alone });
     }
   });
   d.addEventListener('mousemove', e => {
@@ -169,63 +352,242 @@ function showPreview(d) {
     const dx = (e.clientX - drag.x0) / drag.k, dy = (e.clientY - drag.y0) / drag.k;
     if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 3) return;
     drag.moved = true;
-    drag.el.style.left = `${drag.l0 + dx}px`;
-    drag.el.style.top = `${drag.t0 + dy}px`;
+    drag.els.forEach(x => { x.el.style.left = `${x.l0 + dx}px`; x.el.style.top = `${x.t0 + dy}px`; });
   });
   const end = e => {
     if (!drag) return;
     const g = drag; drag = null;
-    if (!g.moved) return;
-    moveBlock(g.id, Math.round((e.clientX - g.x0) / g.k), Math.round((e.clientY - g.y0) / g.k), g.l0);
+    if (!g.moved) { if (g.under && e.type === 'mouseup') select(g.under); return; }
+    if (!g.els.length) return;
+    moveBlock(g.id, Math.round((e.clientX - g.x0) / g.k), Math.round((e.clientY - g.y0) / g.k), g.alone,
+      Object.fromEntries(g.els.map(x => [x.id, x.l0])));
   };
   d.addEventListener('mouseup', end);
   d.addEventListener('mouseleave', end);
   d.addEventListener('keydown', onKey);
 }
 
-function moveBlock(id, dx, dy, left0) {
+// moves an element, with the rest of its group unless alone; lefts0: where the preview drew them (block id -> px)
+function moveBlock(id, dx, dy, alone, lefts0) {
   const f = findBlock(id);
   if (!f) return;
-  edit(() => {
-    const el = MK.toEl(f.block.html);
-    const l = MK.px(MK.styleGet(el, 'left'));
-    const base = l === null ? (left0 ?? (MK.px(getComputedStyle(previewEl(id) || document.body).left) || 0)) : l;
-    if (dx) MK.styleSet(el, 'left', `${Math.round(base + dx)}px`);
-    if (f.panel) f.block.rel += dy;
+  const blocks = alone ? [f.block] : groupMates(id);
+  edit(() => blocks.forEach(b => {
+    const el = MK.toEl(b.html);
+    if (dx) MK.styleSet(el, 'left', `${Math.round(leftOf(b, el, lefts0) + dx)}px`);
+    if (f.panel) b.rel += dy;
     else if (dy) MK.styleSet(el, 'top', `${Math.round((MK.px(MK.styleGet(el, 'top')) || 0) + dy)}px`);
-    f.block.html = el.outerHTML;
+    b.html = el.outerHTML;
+  }));
+}
+// an element's left: its own style, else where the preview draws it
+function leftOf(b, el, lefts0) {
+  const l = MK.px(MK.styleGet(el || MK.toEl(b.html), 'left'));
+  if (l !== null) return l;
+  if (lefts0 && lefts0[b.id] !== undefined) return lefts0[b.id];
+  const pv = previewEl(b.id);
+  return pv ? parseFloat(pv.ownerDocument.defaultView.getComputedStyle(pv).left) || 0 : 0;
+}
+
+// scales a group by k around its top-left corner: positions, and every px size inside its pieces (fonts, widths,
+// heights, letter-spacing, borders), and the px-valued settings of meters (arc thickness, bar and spectrum gaps…)
+const PX_ATTRS = ['data-thickness', 'data-gap', 'data-line-width', 'data-step', 'data-range'];
+function scaleEl(root, k) {
+  const r = v => String(+(v * k).toFixed(1));
+  [root, ...root.querySelectorAll('*')].forEach(x => {
+    const st = x.getAttribute('style');
+    if (st) x.setAttribute('style', st.replace(/(-?\d*\.?\d+)px/g, (m, n) => `${r(+n)}px`));
+    PX_ATTRS.forEach(a => { const v = x.getAttribute(a); if (v && /^\d*\.?\d+$/.test(v)) x.setAttribute(a, r(+v)); });
   });
+}
+// a group's size against how it was added (1 = 100 %), kept as data-scale on its pieces' outer elements
+const groupScale = mates => parseFloat(MK.toEl(mates[0].html).getAttribute('data-scale')) || 1;
+function scaleGroup(id, k) {
+  const f = findBlock(id);
+  if (!f || !(k > 0) || Math.abs(k - 1) < 1e-6) return;
+  const blocks = groupMates(id);
+  const s = +(groupScale(blocks) * k).toFixed(4);
+  const lefts = blocks.map(b => leftOf(b));
+  const tops = blocks.map(b => (f.panel ? b.rel : MK.px(MK.styleGet(MK.toEl(b.html), 'top')) || 0));
+  const hs = blocks.map(b => { const pv = previewEl(b.id); return pv ? pv.offsetHeight : 0; });
+  const L0 = Math.min(...lefts), T0 = Math.min(...tops);
+  edit(() => {
+    blocks.forEach((b, i) => {
+      const el = MK.toEl(b.html);
+      scaleEl(el, k);
+      if (Math.abs(s - 1) < 1e-4) el.removeAttribute('data-scale'); else el.setAttribute('data-scale', String(s));
+      MK.styleSet(el, 'left', `${Math.round(L0 + (lefts[i] - L0) * k)}px`);
+      const t = Math.round(T0 + (tops[i] - T0) * k);
+      if (f.panel) b.rel = t; else MK.styleSet(el, 'top', `${t}px`);
+      b.html = el.outerHTML;
+    });
+    // the panel grows if the group no longer fits
+    if (f.panel) {
+      const need = Math.max(...blocks.map((b, i) => b.rel + hs[i] * k)) + 50;
+      if (f.panel.height < need) f.panel.height = Math.round(need);
+    }
+  });
+}
+function ungroup(id) {
+  const blocks = groupMates(id);
+  edit(() => blocks.forEach(b => { const el = MK.toEl(b.html); el.removeAttribute('data-item'); el.removeAttribute('data-scale'); b.html = el.outerHTML; }));
+}
+function delGroup(id) {
+  const f = findBlock(id), mates = groupMates(id), list = f.panel ? f.panel.blocks : S.page.free;
+  edit(() => mates.forEach(b => list.splice(list.indexOf(b), 1)));
+  select(f.panel ? { t: 'panel', id: f.panel.id } : null);
 }
 
 // ---------- selection ----------
+// S.sel: null (the page), { t:'panel', id }, { t:'group', id: any piece's id }, { t:'block', id }
+const selKey = () => S.sel ? { panel: 'p', group: 'g', block: 'b' }[S.sel.t] + S.sel.id : null;
 function select(sel) {
+  // a group is named by its first piece, so the same group is always the same key
+  if (sel && sel.t === 'group') { const g = groupOf(sel.id); sel = g ? { t: 'group', id: g[0].id } : { t: 'block', id: sel.id }; }
   S.sel = sel;
+  revealSelection();
   markSelection();
-  renderList();
-  renderInspector();
+  renderTree();
+  renderSide();
+  $('#tree .row.sel')?.scrollIntoView({ block: 'nearest' });
+}
+// one level up: element → its group → panel → page
+function selectUp() {
+  if (!S.sel) return;
+  const pid = selPanelId();
+  if (S.sel.t === 'block' && groupOf(S.sel.id)) return select({ t: 'group', id: S.sel.id });
+  select(S.sel.t !== 'panel' && pid ? { t: 'panel', id: pid } : null);
 }
 
-// ---------- panel list ----------
-let dragIndex = -1;
-function renderList() {
-  const ol = $('#panels');
-  ol.innerHTML = '';
-  if (!S.page) return;
-  const tops = MK.tops(S.page);
-  const selPanel = S.sel && (S.sel.t === 'panel' ? S.sel.id : (findBlock(S.sel.id) || {}).panel?.id);
-  S.page.panels.forEach((p, i) => {
-    const acc = accentOf(p.html);
-    const li = h('li', {
-      draggable: true, className: p.id === selPanel ? 'sel' : '', style: `--sw:${accentColor(acc)}`,
-      onclick: () => select({ t: 'panel', id: p.id }),
-      ondragstart: e => { dragIndex = i; e.dataTransfer.effectAllowed = 'move'; },
-      ondragover: e => { e.preventDefault(); li.classList.add('over'); },
-      ondragleave: () => li.classList.remove('over'),
-      ondrop: e => { e.preventDefault(); li.classList.remove('over'); movePanel(dragIndex, i); },
-    }, h('span', { className: 'nm', title: p.name }, short(p.name)), h('span', { className: 'h' }, `${tops[i]}–${tops[i] + Math.round(p.height)}`));
-    ol.append(li);
+// ---------- the tree: page › panel › group › element ----------
+// Rows open on their own along the selection's path; a chevron opens or closes one by hand (kept for the session).
+const opened = new Set(), closed = new Set();
+let dragIndex = -1, pageDrag = -1;
+function isOpen(key, auto) { return closed.has(key) ? false : opened.has(key) || auto; }
+function toggle(key, now) {
+  if (now) { opened.delete(key); closed.add(key); } else { closed.delete(key); opened.add(key); }
+  renderTree();
+}
+// a selection made in the preview opens its path, even where a row was closed by hand
+function revealSelection() {
+  if (!S.sel || !S.page) return;
+  const pid = selPanelId();
+  if (pid) closed.delete('p' + pid);
+  else if (S.sel.t !== 'panel') closed.delete('free');
+  if (S.sel.t === 'block') { const g = groupOf(S.sel.id); if (g) closed.delete('g' + g[0].id); }
+}
+// one row; kids: a function returning the child rows (only called when open)
+function treeRow({ key, level, cls, label, after, sel, path, kids, auto, onclick, onchev, drag }) {
+  const has = !!kids, open = has && !onchev && isOpen(key, auto);
+  const chev = onchev || (() => toggle(key, open));
+  const row = h('div', Object.assign({
+    className: `row l${level} ${cls || ''}${sel ? ' sel' : ''}${path ? ' path' : ''}`, role: 'treeitem',
+    'aria-level': level, 'aria-selected': sel ? 'true' : 'false', 'aria-expanded': has ? String(open) : null,
+    tabindex: sel ? 0 : -1, 'data-key': key,
+    onclick: e => { if (!e.target.closest('label, input, .chev')) onclick ? onclick() : has && toggle(key, open); },
+    onkeydown: e => treeKey(e, key, has, open, onclick, chev),
+  }, drag || {}),
+  h('span', { className: 'chev' + (has ? '' : ' none'), onclick: has ? chev : null, 'aria-hidden': 'true' }),
+  label, after);
+  return h('div', { className: 'node' }, row, open ? h('div', { className: 'kids', role: 'group' }, kids()) : null);
+}
+// arrows move through the visible rows, Right/Left open and close, Enter selects
+function treeKey(e, key, has, open, onclick, chev) {
+  const rows = [...document.querySelectorAll('#tree .row')], i = rows.indexOf(e.currentTarget);
+  const go = r => { if (r) { rows.forEach(x => x.tabIndex = -1); r.tabIndex = 0; r.focus(); } };
+  if (e.key === 'ArrowDown') { e.preventDefault(); go(rows[i + 1]); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); go(rows[i - 1]); }
+  else if (e.key === 'ArrowRight' && has && !open) { e.preventDefault(); chev(); $(`#tree [data-key="${key}"]`)?.focus(); }
+  else if (e.key === 'ArrowLeft' && has && open) { e.preventDefault(); toggle(key, true); $(`#tree [data-key="${key}"]`)?.focus(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); go(e.currentTarget.parentElement.parentElement.closest('.node')?.firstElementChild); }
+  else if ((e.key === 'Enter' || e.key === ' ') && onclick) { e.preventDefault(); onclick(); $(`#tree [data-key="${key}"]`)?.focus(); }
+}
+const dropZone = (ok, onDrop) => ({
+  ondragover: e => { if (ok()) { e.preventDefault(); e.currentTarget.classList.add('over'); } },
+  ondragleave: e => e.currentTarget.classList.remove('over'),
+  ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove('over'); onDrop(); },
+});
+
+function renderTree() {
+  const box = $('#tree');
+  if (!box) return;
+  box.innerHTML = '';
+  const order = S.order.pages.filter(p => S.designs.includes(p));
+  const rest = S.designs.filter(d => !order.includes(d));
+  // without a default= line Rainmeter starts on the first page
+  const home = order.includes(S.order.default) ? S.order.default : order[0];
+  order.forEach((f, i) => box.append(pageRow(f, i, order, home)));
+  rest.forEach(f => box.append(pageRow(f, -1, order, home)));
+  if (S.page && !S.opened) box.append(pageRow(null, -1, order, home));
+}
+function pageRow(f, i, order, home) {
+  const on = i >= 0, mine = S.page && (f ? f === S.opened : !S.opened);
+  const name = f ? f.replace(/\.html$/, '') : `${S.page.name} (not saved yet)`;
+  const controls = !f ? null : f === 'settings.html' ? h('span', { className: 'meta' }, 'swipe up') : h('span', { className: 'ctl' },
+    h('label', { title: 'In the swipe order' },
+      h('input', { type: 'checkbox', checked: on, onchange: e => showPage(f, e.target.checked) }), 'Show'),
+    h('label', { title: 'The page shown when Rainmeter starts' },
+      h('input', { type: 'radio', name: 'homepage', checked: f === home, disabled: !on, onchange: () => saveOrder(order, f) }), 'Home'));
+  return treeRow({
+    key: 'page:' + (f || '*'), level: 1, cls: 'page' + (f && !on ? ' off' : ''),
+    label: [h('span', { className: 'num' }, on ? i + 1 : '–'), h('span', { className: 'nm', title: f ? `screens\\${f}` : '' }, name)],
+    after: controls,
+    sel: mine && !S.sel, path: mine && !!S.sel,
+    // only the open page has rows under it; another page's chevron opens that page
+    kids: mine ? () => pageKids() : f ? () => [] : null, auto: mine, onchev: !mine && f ? () => openDesign(f) : null,
+    onclick: () => mine ? select(null) : f && openDesign(f),
+    drag: on ? Object.assign({ draggable: true,
+      ondragstart: e => { pageDrag = i; e.dataTransfer.effectAllowed = 'move'; },
+      ondragend: () => { pageDrag = -1; } }, dropZone(() => pageDrag >= 0, () => { movePage(pageDrag, i); pageDrag = -1; })) : null,
   });
-  if (S.page.free.length) ol.append(h('li', { className: 'extra' }, `${S.page.free.length} other piece(s), kept as they are`));
+}
+// the open page's rows: its panels, then the pieces outside them
+function pageKids() {
+  const tops = MK.tops(S.page), pid = selPanelId();
+  const out = S.page.panels.map((p, i) => treeRow({
+    key: 'p' + p.id, level: 2, cls: 'panel',
+    label: [h('span', { className: 'sw', style: `background:${accentColor(accentOf(p.html))}` }),
+      h('span', { className: 'nm', title: p.name }, short(p.name))],
+    after: h('span', { className: 'meta' }, `${tops[i]}–${tops[i] + Math.round(p.height)}`),
+    sel: S.sel && S.sel.t === 'panel' && S.sel.id === p.id, path: S.sel && S.sel.t !== 'panel' && pid === p.id,
+    kids: p.blocks.length ? () => blockRows(p.blocks, 3) : null, auto: pid === p.id,
+    onclick: () => select({ t: 'panel', id: p.id }),
+    drag: Object.assign({ draggable: true,
+      ondragstart: e => { dragIndex = i; pageDrag = -1; e.dataTransfer.effectAllowed = 'move'; },
+      ondragend: () => { dragIndex = -1; } }, dropZone(() => dragIndex >= 0, () => { movePanel(dragIndex, i); dragIndex = -1; })),
+  }));
+  if (S.page.free.length) {
+    const inFree = S.sel && S.sel.t !== 'panel' && !pid;
+    out.push(treeRow({ key: 'free', level: 2, cls: 'free', label: h('span', { className: 'nm' }, 'Outside the panels'),
+      after: h('span', { className: 'meta' }, S.page.free.length), path: inFree,
+      kids: () => blockRows(S.page.free, 3), auto: inFree }));
+  }
+  return out;
+}
+// a panel's pieces, in page order: each group once (where its first piece is), with its elements under it
+function blockRows(blocks, level) {
+  const seen = new Set();
+  return blocks.map(b => {
+    const g = groupOf(b.id);
+    if (!g) return elementRow(b, level);
+    if (seen.has(g[0].id)) return null;
+    seen.add(g[0].id);
+    const isSel = S.sel && S.sel.t === 'group' && S.sel.id === g[0].id;
+    const inside = S.sel && S.sel.t === 'block' && g.some(x => x.id === S.sel.id);
+    return treeRow({
+      key: 'g' + g[0].id, level, cls: 'group',
+      label: [h('span', { className: 'gm', 'aria-hidden': 'true' }), h('span', { className: 'nm' }, groupName(g))],
+      after: h('span', { className: 'meta' }, g.length),
+      sel: isSel, path: inside, kids: () => g.map(x => elementRow(x, level + 1)), auto: inside,
+      onclick: () => select({ t: 'group', id: g[0].id }),
+    });
+  });
+}
+function elementRow(b, level) {
+  return treeRow({
+    key: 'b' + b.id, level, cls: 'el', label: h('span', { className: 'nm' }, describe(b)),
+    sel: S.sel && S.sel.t === 'block' && S.sel.id === b.id, onclick: () => select({ t: 'block', id: b.id }),
+  });
 }
 function movePanel(from, to) {
   if (from < 0 || from === to || to < 0 || to >= S.page.panels.length) return;
@@ -245,6 +607,145 @@ function num(value, placeholder, onchange) {
 }
 function text(value, onchange, attrs) {
   return h('input', Object.assign({ value: value ?? '', spellcheck: false, oninput: e => onchange(e.target.value) }, attrs || {}));
+}
+// a sensor name: a text box, and a list of the known sensors with what each shows, in groups. The arrow shows the
+// groups folded (the current sensor's group open), whatever is typed; a click on a group opens or folds it. Typing
+// narrows the list (by name, description or group) with every group open.
+const SENSOR_OPEN = new Set();   // groups left open in the whole list (kept while the maker is open)
+function sensorField(value, onchange, onsettle) {
+  const inp = h('input', { value: value ?? '', spellcheck: false, autocomplete: 'off' });
+  const list = h('div', { className: 'sensor-list', hidden: true });
+  let hi = -1, all = false, openG = new Set();   // all: showing the whole list (the arrow); openG: its unfolded groups
+  // what the keys move through: the group headers and the sensors of the open groups
+  const shown = () => [...list.children].filter(x => !x.hidden);
+  const mark = i => { const r = shown(); hi = Math.max(-1, Math.min(i, r.length - 1));
+    r.forEach((x, j) => x.classList.toggle('hi', j === hi)); if (r[hi]) r[hi].scrollIntoView({ block: 'nearest' }); };
+  let settled = false;   // once: the properties may be redrawn, which takes this box away
+  const settle = () => { if (onsettle && !settled) settled = !!onsettle(inp.value); };   // true: it redrew
+  const pick = s => { inp.value = s; close(); onchange(s); settle(); };
+  const fold = () => [...list.children].forEach(x => {
+    if (x.classList.contains('group')) x.classList.toggle('open', openG.has(x.dataset.g));
+    else x.hidden = !openG.has(x.dataset.g);
+  });
+  function toggle(g) {
+    const head = list.querySelector(`.group[data-g="${g}"]`), keep = shown()[hi];
+    if (openG.has(g)) openG.delete(g); else openG.add(g);
+    if (all) { if (openG.has(g)) SENSOR_OPEN.add(g); else SENSOR_OPEN.delete(g); }
+    fold();
+    mark(shown().indexOf(keep && !keep.hidden ? keep : head));
+    // an opened group scrolls into view as far as it fits
+    if (openG.has(g)) { const last = [...list.querySelectorAll(`.opt[data-g="${g}"]`)].pop();
+      if (last) { last.scrollIntoView({ block: 'nearest' }); head.scrollIntoView({ block: 'nearest' }); } }
+  }
+  function open(whole) {
+    all = whole;
+    const q = all ? '' : inp.value.trim().toLowerCase();
+    const names = SENSORS.filter(s => !q || [s, sensorInfo(s), sensorGroup(s)].some(t => t.toLowerCase().includes(q)));
+    if (!names.length) { close(); return; }
+    const count = {};
+    names.forEach(s => { const g = sensorGroup(s); count[g] = (count[g] || 0) + 1; });
+    const rows = [];
+    names.forEach((s, i) => {
+      const g = sensorGroup(s);
+      if (!i || g !== sensorGroup(names[i - 1]))
+        rows.push(h('div', { className: 'group', 'data-g': g, onmousedown: e => { e.preventDefault(); toggle(g); } },
+          h('i', {}, '▸'), g, h('small', {}, String(count[g]))));
+      rows.push(h('div', { className: 'opt' + (s === inp.value ? ' cur' : ''), 'data-g': g,
+        onmousedown: e => { e.preventDefault(); pick(s); } }, h('b', {}, s), h('span', {}, sensorInfo(s))));
+    });
+    list.replaceChildren(...rows);
+    // the whole list: the groups left open, and the current sensor's; typed: every group with a match
+    openG = all ? new Set([...SENSOR_OPEN, ...(SENSORS.includes(inp.value) ? [sensorGroup(inp.value)] : [])])
+      : new Set(Object.keys(count));
+    fold();
+    const r = inp.getBoundingClientRect();
+    const lw = Math.min(Math.max(r.width + 26, 340), innerWidth - 16);   // kept inside the window
+    // below the box, or above it when there's more room there
+    const below = innerHeight - r.bottom - 10, above = r.top - 10, up = below < 200 && above > below;
+    list.style.cssText = `left:${Math.max(8, Math.min(r.left, innerWidth - lw - 8))}px; width:${lw}px; ` +
+      (up ? `bottom:${innerHeight - r.top + 2}px; max-height:${Math.min(360, above)}px`
+          : `top:${r.bottom + 2}px; max-height:${Math.min(360, below)}px`);
+    list.hidden = false;
+    list.scrollTop = 0;
+    mark(all ? shown().findIndex(x => x.classList.contains('cur')) : -1);
+    removeEventListener('scroll', onScroll, true);
+    addEventListener('scroll', onScroll, true);
+  }
+  // it's placed on the screen, so a scroll of the inspector (not of the list itself) closes it
+  const onScroll = e => { if (e.target !== list) close(); };
+  function close() { list.hidden = true; hi = -1; removeEventListener('scroll', onScroll, true); }
+  inp.addEventListener('input', () => { onchange(inp.value); open(false); });
+  inp.addEventListener('blur', () => { close(); settle(); });
+  inp.addEventListener('keydown', e => {
+    const cur = list.hidden ? null : shown()[hi];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation();
+      if (list.hidden) open(true); else mark(hi + (e.key === 'ArrowDown' ? 1 : -1));
+    } else if (e.key === 'Enter' && cur) {
+      e.preventDefault();
+      if (cur.classList.contains('group')) toggle(cur.dataset.g); else pick(cur.firstChild.textContent);
+    } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && cur && cur.classList.contains('group')
+      && openG.has(cur.dataset.g) === (e.key === 'ArrowLeft')) { e.preventDefault(); toggle(cur.dataset.g); }
+    else if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); e.stopPropagation(); close(); }
+  });
+  const arrow = h('button', { className: 'sensor-arrow', type: 'button', tabIndex: -1, title: 'All sensors',
+    onmousedown: e => { e.preventDefault(); if (list.hidden || !all) { inp.focus(); open(true); } else close(); } }, '▾');
+  return h('div', { className: 'sensor-field' }, inp, arrow, list);
+}
+
+// ---------- fonts ----------
+// the Font list: Windows' own fonts, every font the saved pages use (refreshPages), and, once asked for, all the
+// fonts installed on this PC. Live text is drawn by Rainmeter, so its font has to be installed where the skin runs.
+const WIN_FONTS = ['Bahnschrift', 'Segoe UI', 'Segoe UI Variable Display', 'Segoe UI Variable Text', 'Segoe Print',
+  'Segoe Script', 'Arial', 'Arial Black', 'Calibri', 'Cambria', 'Candara', 'Comic Sans MS', 'Consolas', 'Constantia',
+  'Corbel', 'Courier New', 'Franklin Gothic Medium', 'Gabriola', 'Georgia', 'Impact', 'Ink Free', 'Lucida Console',
+  'Palatino Linotype', 'Sitka Text', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
+let PAGE_FONTS = [], PC_FONTS = null;   // PC_FONTS: every installed font, after "All installed fonts…"
+const WEIGHTS = [['100', 'Thin'], ['200', 'Extra light'], ['300', 'Light'], ['400', 'Regular'], ['500', 'Medium'],
+  ['600', 'Semibold'], ['700', 'Bold'], ['800', 'Extra bold'], ['900', 'Black']];
+// the font shorthand the designs use: [italic] [weight] size[/line-height] family
+const FONT_RE = /^\s*((?:italic|oblique)\s+)?(?:(\d{3}|normal|bold)\s+)?([\d.]+px(?:\/\S+)?)\s+(.+)$/i;
+const firstFont = f => (f || '').split(',')[0].replace(/["']/g, '').trim();
+// the family and weight an element's style gives it, or the nearest element around it that sets them
+function fontOf(el) {
+  const r = { family: '', weight: '' };
+  for (let x = el; x && x.nodeType === 1 && !(r.family && r.weight); x = x.parentElement) {
+    const m = FONT_RE.exec(MK.styleGet(x, 'font') || '');
+    r.family ||= m ? firstFont(m[4]) : firstFont(MK.styleGet(x, 'font-family'));
+    const wv = (m && m[2]) || MK.styleGet(x, 'font-weight') || '';
+    r.weight ||= ({ normal: '400', bold: '700' })[wv] || (/^\d{3}$/.test(wv) ? wv : '');
+    if (m && !r.weight) r.weight = '400';   // a shorthand without a weight means 400
+  }
+  return r;
+}
+// sets an element's font family and/or weight: inside its font shorthand when it has one, else on their own
+function setFont(x, family, weight) {
+  const q = f => `'${f.replace(/'/g, '')}'`;
+  const sh = MK.styleGet(x, 'font'), m = sh && FONT_RE.exec(sh);
+  if (m) MK.styleSet(x, 'font', `${m[1] || ''}${weight || m[2] || '400'} ${m[3]} ${family ? q(family) : m[4]}`);
+  else {
+    if (family) MK.styleSet(x, 'font-family', q(family));
+    if (weight) MK.styleSet(x, 'font-weight', weight);
+  }
+}
+// a menu of fonts, each written in itself; value: the font the element shows now
+function fontPicker(value, onchange) {
+  const sel = h('select', { className: 'font-pick', style: `font-family:'${value}'` });
+  function fill() {
+    const names = [...new Set([...(PC_FONTS || [...WIN_FONTS, ...PAGE_FONTS]), value].filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b));
+    sel.replaceChildren(...names.map(f => h('option', { value: f, selected: f === value, style: `font-family:'${f}'` }, f)));
+    if (!PC_FONTS && 'queryLocalFonts' in window) sel.append(h('option', { value: '*' }, 'All installed fonts…'));
+  }
+  sel.addEventListener('change', async () => {
+    if (sel.value !== '*') { value = sel.value; sel.style.fontFamily = `'${value}'`; onchange(value); return; }
+    try {   // the browser asks once whether the maker may see the installed fonts
+      PC_FONTS = [...new Set((await window.queryLocalFonts()).map(f => f.family))];
+    } catch (e) { status('The browser didn\'t allow the list of installed fonts'); }
+    fill();
+  });
+  fill();
+  return sel;
 }
 function rgbHex(v) {
   const m = (v || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
@@ -266,65 +767,172 @@ function color(value, placeholder, onchange) {
   return h('div', { className: 'color' }, t, p);
 }
 
-function renderInspector() {
+// the properties pane: a breadcrumb up the hierarchy, then the properties of the selected level only
+function renderSide() {
   const box = $('#inspector');
   box.innerHTML = '';
+  // a selection the last change removed (or a group that's been taken apart)
+  if (S.sel && S.page) {
+    const t = S.sel.t;
+    if (t === 'panel' ? !findPanel(S.sel.id) : !findBlock(S.sel.id)) S.sel = null;
+    else if (t === 'group' && !groupOf(S.sel.id)) S.sel = { t: 'block', id: S.sel.id };
+  }
+  renderCrumbs();
   if (!S.page) return;
-  if (S.sel && S.sel.t === 'block' && findBlock(S.sel.id)) return box.append(...blockInspector(S.sel.id));
-  if (S.sel && S.sel.t === 'panel' && findPanel(S.sel.id)) return box.append(...panelInspector(S.sel.id));
-  S.sel = null;
-  box.append(...pageInspector());
+  const pid = selPanelId();
+  const parts = !S.sel ? pageInspector()
+    : S.sel.t === 'panel' ? [...panelProps(pid), ...addElements(pid)]
+    : S.sel.t === 'group' ? groupInspector(S.sel.id)
+    : blockInspector(S.sel.id);
+  box.append(h('section', { className: 'sec' }, ...parts));
+}
+function renderCrumbs() {
+  const nav = $('#crumbs');
+  nav.innerHTML = '';
+  if (!S.page) return;
+  const pid = selPanelId(), p = pid && findPanel(pid).panel;
+  const g = S.sel && S.sel.t !== 'panel' ? groupOf(S.sel.id) : null;
+  const trail = [[S.page.name, null]];
+  if (S.sel && S.sel.t !== 'panel' && !p) trail.push(['Outside the panels', undefined]);
+  if (p) trail.push([short(p.name), { t: 'panel', id: p.id }]);
+  if (g) trail.push([groupName(g), { t: 'group', id: g[0].id }]);
+  if (S.sel && S.sel.t === 'block') trail.push([describe(findBlock(S.sel.id).block), S.sel]);
+  trail.forEach(([label, sel], i) => {
+    const last = i === trail.length - 1;
+    nav.append(last || sel === undefined
+      ? h('span', { 'aria-current': last ? 'location' : null }, label)
+      : h('button', { onclick: () => select(sel) }, label));
+  });
+}
+
+// the panel's "Add an element" palette (what used to sit above the element list)
+function addElements(pid) {
+  const { panel: p } = findPanel(pid);
+  return [
+    h('div', { className: 'head add' }, 'Add an element'),
+    h('div', { className: 'row palette' }, Object.entries(ELEMENTS).map(([k, e]) =>
+      h('button', { className: 'small', title: e.tip, onclick: () => addElement(p, k) }, k))),
+    p.blocks.length ? '' : h('p', { className: 'hint' }, 'This panel is empty: add an element here, or a ready-made piece from Add.'),
+  ];
 }
 
 function pageInspector() {
   const tops = MK.tops(S.page), last = S.page.panels.length - 1;
   const bottom = last >= 0 ? tops[last] + Math.round(S.page.panels[last].height) : 0;
+  const f = S.opened, order = S.order.pages.filter(p => S.designs.includes(p)), on = !!f && order.includes(f);
+  const home = order.includes(S.order.default) ? S.order.default : order[0];
   return [
-    h('h3', {}, S.page.name, h('small', {}, S.opened ? `screens\\${S.opened}` : 'not saved yet')),
+    h('h3', {}, S.page.name, h('small', {}, f ? `screens\\${f}` : 'not saved yet')),
+    !f ? h('p', { className: 'hint' }, 'Save it to put it in the swipe order.')
+      : f === 'settings.html' ? h('p', { className: 'hint' }, 'The settings page opens with a swipe up, not in the swipe order.')
+      : h('div', { className: 'grid' },
+        field('Show', h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: on,
+          onchange: e => showPage(f, e.target.checked) }), on ? `page ${order.indexOf(f) + 1} of ${order.length}` : 'not in the swipe order')),
+        field('Home', h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: f === home, disabled: !on || f === home,
+          onchange: () => saveOrder(order, f) }), f === home ? 'shown when Rainmeter starts' : 'show this page when Rainmeter starts'))),
     h('p', {}, `${S.page.panels.length} panels; the last one ends at y ${bottom} of 3840.`),
     bottom > PAGE_END ? h('p', { className: 'warn' }, `That's past ${PAGE_END}: the page dots and the input buttons sit at the bottom (y 3790).`) : '',
-    h('p', { className: 'hint' }, 'Pick a panel on the left, or click anything in the preview. "+ Add panel" takes a panel from any of your pages; its styles come along.'),
     h('p', { className: 'hint' }, 'Saving keeps the previous version in maker\\backups\\. Install rebuilds the skin from the saved pages.'),
   ];
 }
 
-function panelInspector(id) {
+// a group's top-left corner: the leftmost left and the topmost top of its pieces (top: in its panel, or on the page)
+function groupPos(id) {
+  const f = findBlock(id), mates = groupMates(id);
+  return {
+    left: Math.round(Math.min(...mates.map(b => leftOf(b)))),
+    top: Math.round(Math.min(...mates.map(b => (f.panel ? b.rel : MK.px(MK.styleGet(MK.toEl(b.html), 'top')) || 0)))),
+  };
+}
+// moves a group so its corner is at left / top (null: leave that one), inside an edit()
+function moveGroupTo(id, left, top) {
+  const f = findBlock(id), pos = groupPos(id);
+  const dx = left === null ? 0 : left - pos.left, dy = top === null ? 0 : top - pos.top;
+  groupMates(id).forEach(b => {
+    const el = MK.toEl(b.html);
+    if (dx) MK.styleSet(el, 'left', `${Math.round(leftOf(b, el) + dx)}px`);
+    if (f.panel) b.rel += dy;
+    else if (dy) MK.styleSet(el, 'top', `${Math.round((MK.px(MK.styleGet(el, 'top')) || 0) + dy)}px`);
+    b.html = el.outerHTML;
+  });
+}
+
+// a group: the pieces of one ready-made item, which move and scale together
+function groupInspector(id) {
+  const mates = groupMates(id), f = findBlock(id), p = f.panel;
+  const named = mates.some(b => (b.comments || []).length);
+  const by = k => scaleGroup(id, k);
+  const others = p ? S.page.panels.filter(x => x !== p) : [];
+  const pos = groupPos(id);
+  return [
+    h('h3', {}, groupName(mates), h('small', {}, `group of ${mates.length}`)),
+    h('div', { className: 'grid' },
+      field('Name', text(named ? groupName(mates) : '', v => edit(() => setGroupName(mates, v), `g${id}n`), { placeholder: `Group of ${mates.length}` })),
+      // its top-left corner (the leftmost and topmost of its pieces); the pieces keep their places in it
+      field('Left', num(pos.left, '', v => v !== null && edit(() => moveGroupTo(id, v, null), `g${id}x`))),
+      field(p ? 'Top (in panel)' : 'Top', num(pos.top, '', v => v !== null && edit(() => moveGroupTo(id, null, v), `g${id}y`))),
+      // its size against how it was added (the buttons change it too); applied on Enter or leaving the field
+      field('Scale %', h('input', { type: 'number', value: Math.round(groupScale(mates) * 100), step: 1, min: 10,
+        title: 'Type a size, then Enter',
+        onchange: e => { const v = +e.target.value; if (v > 0) by(v / 100 / groupScale(groupMates(id))); } }))),
+    h('div', { className: 'row' },
+      h('button', { className: 'small', onclick: () => by(0.9) }, '− 10 %'),
+      h('button', { className: 'small', onclick: () => by(1 / 0.9) }, '+ 10 %')),
+    h('p', { className: 'hint' }, 'Drag it in the preview, or nudge it with the arrow keys (Shift: 10 px). ' +
+      'Double-click one of its elements to change that element on its own.'),
+    h('div', { className: 'row' },
+      h('button', { onclick: () => ungroup(id) }, 'Ungroup'),
+      h('button', { className: 'danger', onclick: () => delGroup(id) }, 'Delete group')),
+    others.length ? h('div', { className: 'row' }, h('label', {}, 'Move to ',
+      h('select', { onchange: e => e.target.value && moveToPanel(id, e.target.value) },
+        h('option', { value: '' }, 'another panel…'), others.map(o => h('option', { value: o.id }, short(o.name)))))) : '',
+  ];
+}
+
+function panelProps(id) {
   const { panel: p, index } = findPanel(id);
   const tops = MK.tops(S.page);
   const accs = MK.accents(S.page.css);
   const cur = accentOf(p.html);
   const key = k => `p${id}${k}`;
-  const blocks = h('div', {}, p.blocks.map(b => h('div', {},
-    h('a', { href: '#', onclick: e => { e.preventDefault(); select({ t: 'block', id: b.id }); } }, describe(b)))));
+  const pe = MK.toEl(p.html);
+  // the panel as drawn (its colours may come from the page's .panel rule)
+  const d = pdoc(), pv = d && d.querySelector(`[data-mk="p${id}"]`);
+  const pcs = pv ? pv.ownerDocument.defaultView.getComputedStyle(pv) : null;
+  const pst = (k, prop, v) => edit(() => { const e = MK.toEl(p.html); MK.styleSet(e, prop, v); p.html = e.outerHTML; }, key(k));
+  const bg = MK.styleGet(pe, 'background') || MK.styleGet(pe, 'background-color');
   return [
-    h('h3', {}, 'Panel', h('small', {}, `y ${tops[index]}–${tops[index] + Math.round(p.height)}`)),
+    h('h3', {}, short(p.name), h('small', {}, `y ${tops[index]}–${tops[index] + Math.round(p.height)}`)),
     h('div', { className: 'grid' },
       field('Name', text(p.name, v => edit(() => { p.name = v; }, key('n')))),
+      field('Background', color(bg, bg ? '' : 'page default', v => pst('bg', 'background', v))),
+      field('Edge colour', color(MK.styleGet(pe, 'border-color'), pcs ? rgbHex(pcs.borderTopColor) : '', v => pst('bc', 'border-color', v))),
+      field('Edge width', num(MK.px(MK.styleGet(pe, 'border-width')), pcs ? Math.round(parseFloat(pcs.borderTopWidth)) : '',
+        v => pst('bw', 'border-width', v === null ? null : `${v}px`))),
       field('Accent', h('select', {
         onchange: e => setAccent(p, cur, e.target.value),
-      }, (cur ? [] : [h('option', { value: '' }, '(none)')]).concat(accs.map(a => h('option', { value: a.name, selected: a.name === cur }, a.name))))),
+      }, [h('option', { value: '' }, '(none)')].concat(accs.map(a => h('option', { value: a.name, selected: a.name === cur }, a.name))))),
       field('Height', num(Math.round(p.height), '', v => v !== null && v > 20 && edit(() => { p.height = v; }, key('h')))),
       field(index ? 'Gap above' : 'Top', num(Math.round(p.gap), '', v => v !== null && edit(() => { p.gap = v; }, key('g')))),
     ),
-    h('div', { className: 'head' }, 'Add to this panel'),
-    h('div', { className: 'row' }, Object.keys(TEMPLATES).map(k => h('button', { className: 'small', onclick: () => addElement(p, k) }, k))),
     h('div', { className: 'row' },
       h('button', { onclick: () => movePanel(index, index - 1), disabled: index === 0 }, 'Move up'),
       h('button', { onclick: () => movePanel(index, index + 1), disabled: index === S.page.panels.length - 1 }, 'Move down'),
       h('button', { onclick: () => dupPanel(index) }, 'Duplicate'),
       h('button', { className: 'danger', onclick: () => delPanel(index) }, 'Delete'),
     ),
-    h('div', { className: 'head' }, `Inside (${p.blocks.length})`),
-    blocks,
   ];
 }
 function setAccent(p, from, to) {
-  if (!to || from === to) return;
+  if (from === to || (!from && !to)) return;
   edit(() => {
+    // (none): the class comes off; what used the accent falls back to its own colour
     const swap = html => {
       const el = MK.toEl(html);
       [el, ...el.querySelectorAll('[class]')].forEach(e => {
-        if (from && e.classList.contains(from)) e.classList.replace(from, to);
+        if (!from || !e.classList.contains(from)) return;
+        if (to) e.classList.replace(from, to);
+        else { e.classList.remove(from); if (!e.classList.length) e.removeAttribute('class'); }
       });
       return el;
     };
@@ -333,6 +941,87 @@ function setAccent(p, from, to) {
     p.html = pe.outerHTML;
     p.blocks.forEach(b => { b.html = swap(b.html).outerHTML; });
   });
+}
+// an empty frame, below the selected panel (or at the end)
+function newPanel() {
+  if (!S.page) return;
+  const pid = selPanelId(), f = pid && findPanel(pid);
+  const p = emptyPanel('New panel');
+  edit(() => S.page.panels.splice(f ? f.index + 1 : S.page.panels.length, 0, p));
+  select({ t: 'panel', id: p.id });
+}
+// accent: a class the page defines (.cyan { --acc:… }), if any
+function emptyPanel(name, accent) {
+  // the page's .panel rule places and shapes it; a page without one gets that inline
+  const own = MK.rules(S.page.css).some(r => /(^|[\s,])\.panel(?![\w-])/.test(r.sel));
+  const style = (own ? '' : 'position:absolute; left:50px; width:1000px; border-radius:28px; border:2px solid #1A2840; ') +
+    'background:#0C1424E6; border-color:#1A2840';
+  const cls = accent && MK.accents(S.page.css).some(a => a.name === accent) ? ` ${accent}` : '';
+  return { id: MK.newId(), name, html: `<div class="panel${cls}" style="${style}"></div>`, height: 400,
+           gap: S.page.panels.length ? 40 : 60, notes: [], blocks: [] };
+}
+
+// ---------- the toolbar: ready-made items (presets.js), added as a group of separate elements ----------
+const CONTENT_W = 900;   // panels span x 50–1050; their content x 100–1000
+let lastGroup = null;    // where the last group went: the next one goes beside it if it fits
+function renderTools() {
+  const box = $('#toolList');
+  box.innerHTML = '';
+  PRESETS.SECTIONS.forEach((sec, i) => {
+    const sw = (MK.accents(S.page ? S.page.css : '').find(a => a.name === sec.accent) || {}).color || '#555';
+    box.append(h('details', { open: i === 0, style: `--sw:${sw}` }, h('summary', {}, sec.name),
+      sec.items.map(it => h('div', { className: 'item' }, h('div', { className: 'nm' }, it.name),
+        h('div', { className: 'styles' }, it.styles.map(st => h('button', {
+          title: `Add ${sec.name} ${it.name.toLowerCase()}${it.styles.length > 1 ? ` as ${st.toLowerCase()}` : ''}`,
+          onclick: () => addPreset(sec, it, st),
+        }, it.styles.length > 1 ? st : 'Add')))))));
+  });
+}
+// how far down a panel's elements reach (from its top), as drawn in the preview
+function contentBottom(p) {
+  let y = 0;
+  for (const b of p.blocks) {
+    const el = previewEl(b.id);
+    const hgt = el ? el.offsetHeight : (MK.px(MK.styleGet(MK.toEl(b.html), 'height')) ?? 60);
+    y = Math.max(y, b.rel + hgt);
+  }
+  return y;
+}
+function addPreset(sec, item, style) {
+  if (!S.page) return;
+  const pid = selPanelId();
+  let p = pid && findPanel(pid) && findPanel(pid).panel, made = false;
+  if (!p) { p = emptyPanel(sec.name, sec.accent); made = true; }
+  const acc = accentOf(p.html);
+  const c = { name: acc, acc: accentColor(acc) };
+  const { w, h: gh } = PRESETS.size(item, style);
+  // beside the last group if there's room, else under everything in the panel
+  let X = 0, Y = 50;
+  if (!made && lastGroup && lastGroup.pid === p.id && p.blocks.length && lastGroup.x + lastGroup.w + 40 + w <= CONTENT_W) {
+    X = lastGroup.x + lastGroup.w + 40; Y = lastGroup.y;
+  } else if (!made && p.blocks.length) {
+    // the preview may not have drawn the last group yet: its own size counts too
+    const last = lastGroup && lastGroup.pid === p.id ? lastGroup.y + lastGroup.h : 0;
+    Y = Math.max(contentBottom(p), last) + 40;
+  }
+  const g = PRESETS.build(item, style, 100 + X, c);
+  // the pieces share data-item, so they move and scale as one group
+  const gid = g.pieces.length > 1 ? MK.newId() : null;
+  const blocks = g.pieces.map((pc, i) => ({
+    id: MK.newId(), html: pc.html.replace(/ class=""/, '').replace(/^\s*<([a-z][\w-]*)/i, gid ? `<$1 data-item="${gid}"` : '<$1'),
+    rel: Y + pc.y, before: false,
+    comments: i ? [] : [`<!-- ${sec.name} ${item.name.toLowerCase()}${item.styles.length > 1 ? ` (${style.toLowerCase()})` : ''} -->`],
+  }));
+  edit(() => {
+    if (made) S.page.panels.push(p);
+    // a script the items need (the weather icons)
+    if (sec.script) MK.ensureScript(S.page, sec.script);
+    p.blocks.push(...blocks);
+    const need = Y + gh + 50;
+    if (made || p.height < need) p.height = need;
+  });
+  lastGroup = { pid: p.id, x: X, y: Y, w, h: gh };
+  select({ t: 'panel', id: p.id });
 }
 function dupPanel(index) {
   const src = S.page.panels[index];
@@ -352,17 +1041,26 @@ function delPanel(index) {
   select(null);
 }
 
-const TEMPLATES = {
-  'Value': a => `<div style="position:absolute; left:100px; top:0px"><span data-lc="text" data-sensor="CPULOAD" data-align="left" style="font:400 72px 'Bahnschrift'; line-height:1; color:#F4F8FF">32</span></div>`,
-  'Caption': a => `<div style="position:absolute; left:100px; top:0px; font:400 26px 'Bahnschrift'; letter-spacing:5px; color:#6B7F9C; text-transform:uppercase">Caption</div>`,
-  'Title': a => `<div class="${a.name || ''}" style="position:absolute; left:100px; top:0px"><span data-lc="label" style="font:600 34px 'Bahnschrift'; letter-spacing:8px; color:var(--acc, ${a.color})">TITLE</span></div>`,
-  'Bar': a => `<div data-lc="bar" data-sensor="RAMLOAD" data-segments="40" data-gap="5" data-on="${a.color}" data-off="#1A2436" data-sample="42" style="position:absolute; left:100px; top:0px; width:900px; height:44px"></div>`,
-  'Gauge': a => `<div data-lc="arc" data-sensor="CPULOAD" data-start="226.8" data-sweep="270" data-thickness="24" data-round data-on="${a.color}" data-off="#12203A" data-sample="40" style="position:absolute; left:100px; top:0px; width:300px; height:300px"></div>`,
-  'Chart': a => `<div data-lc="chart" data-sensor="CPULOAD" data-step="6" data-color="${a.color}" data-fill-color="${a.color}26" data-line-width="3" style="position:absolute; left:100px; top:0px; width:900px; height:120px; border-bottom:2px solid #1A2840"></div>`,
+// what "Add" puts in a panel (a: the panel's accent: name and colour)
+const ELEMENTS = {
+  'Label': { tip: 'Fixed text',
+    html: a => `<div style="position:absolute; left:100px; top:0px"><span data-lc="label" style="font:400 34px 'Bahnschrift'; color:#E8F1FF">Label</span></div>` },
+  'Title': { tip: 'Fixed text in the accent colour, spaced out',
+    html: a => `<div class="${a.name || ''}" style="position:absolute; left:100px; top:0px"><span data-lc="label" style="font:600 34px 'Bahnschrift'; letter-spacing:8px; color:var(--acc, ${a.color})">TITLE</span></div>` },
+  'Text': { tip: 'A sensor\'s value as text (the clock and date too)',
+    html: a => `<div style="position:absolute; left:100px; top:0px"><span data-lc="text" data-sensor="CPULOAD" data-align="left" style="font:400 72px 'Bahnschrift'; line-height:1; color:#F4F8FF">32</span></div>` },
+  'Bar': { tip: 'A sensor as a segmented bar',
+    html: a => `<div data-lc="bar" data-sensor="RAMLOAD" data-segments="40" data-gap="5" data-on="${a.color}" data-off="#1A2436" data-sample="42" style="position:absolute; left:100px; top:0px; width:800px; height:44px"></div>` },
+  'Arc': { tip: 'A sensor as a round gauge',
+    html: a => `<div data-lc="arc" data-sensor="CPULOAD" data-start="226.8" data-sweep="270" data-thickness="24" data-round data-on="${a.color}" data-off="#12203A" data-sample="40" style="position:absolute; left:100px; top:0px; width:300px; height:300px"></div>` },
+  'Chart': { tip: 'A sensor\'s history as a line chart',
+    html: a => `<div data-lc="chart" data-sensor="CPULOAD" data-step="6" data-color="${a.color}" data-fill-color="${a.color}26" data-line-width="3" style="position:absolute; left:100px; top:0px; width:800px; height:120px; border-bottom:2px solid #1A2840"></div>` },
+  'Divider': { tip: 'A thin line',
+    html: a => `<div style="position:absolute; left:100px; top:0px; width:800px; height:2px; background:#1A2840"></div>` },
 };
 function addElement(p, kind) {
   const acc = accentOf(p.html);
-  const html = TEMPLATES[kind]({ name: acc, color: accentColor(acc) }).replace('class=""', '');
+  const html = ELEMENTS[kind].html({ name: acc, color: accentColor(acc) }).replace(' class=""', '');
   const b = { id: MK.newId(), html, comments: [], rel: Math.round(Math.min(p.height - 60, Math.max(40, p.height / 2 - 40))) };
   edit(() => p.blocks.push(b));
   select({ t: 'block', id: b.id });
@@ -378,7 +1076,7 @@ function blockInspector(id) {
   // a change to the block's element (or one of its slots), as one undo step per field
   const upd = (k, fn) => edit(() => { const e = MK.toEl(b.html); fn(e); b.html = e.outerHTML; }, key(k));
   const pxField = (prop, ph) => num(MK.px(MK.styleGet(el, prop)), ph, v => upd(prop, e => MK.styleSet(e, prop, v === null ? null : `${v}px`)));
-  const out = [h('h3', {}, describe(b), h('small', {}, p ? `in ${short(p.name)}` : 'outside the panels'))];
+  const out = [h('h3', {}, describe(b), h('small', {}, p ? 'element' : 'outside the panels'))];
   out.push(h('div', { className: 'grid' },
     field('Left', pxField('left', pcs ? Math.round(parseFloat(pcs.left)) : '')),
     p ? field('Top (in panel)', num(Math.round(b.rel), '', v => v !== null && edit(() => { b.rel = v; }, key('rel'))))
@@ -396,15 +1094,28 @@ function blockInspector(id) {
     const attrColor = (name, ph) => color(s.getAttribute(name), ph, v => us(name, x => (v ? x.setAttribute(name, v) : x.removeAttribute(name))));
     const rows = [];
     if (!['label', 'button', 'toggle'].includes(t) || s.hasAttribute('data-sensor'))
-      rows.push(field('Sensor', text(s.dataset.sensor, v => us('sensor', x => x.setAttribute('data-sensor', v)), { list: 'sensors' })));
+      // a sensor with other choices (the clock's Format) redraws the properties once it's picked or left
+      rows.push(field('Sensor', sensorField(s.dataset.sensor, v => us('sensor', x => {
+        x.setAttribute('data-sensor', v);
+        const f = FORMATS[v.toUpperCase()];   // a format the new sensor doesn't have goes
+        if (x.hasAttribute('data-sub') && !(f && f.includes(x.dataset.sub))) x.removeAttribute('data-sub');
+      }), v => { const k = x => (FORMATS[x] || x === 'APM' ? x : ''); if (k(v.toUpperCase()) === k(sen)) return false; renderSide(); return true; })));
     if (FORMATS[sen]) rows.push(field('Format', h('select', { onchange: e => us('sub', x => (e.target.value ? x.setAttribute('data-sub', e.target.value) : x.removeAttribute('data-sub'))) },
-      FORMATS[sen].map(o => h('option', { value: o, selected: (s.dataset.sub || '') === o }, o || '(short)')))));
+      FORMATS[sen].map(o => h('option', { value: o, selected: (s.dataset.sub || '') === o }, formatLabel(sen, o))))));
     // the clock, date and day always show the real time (in the preview and on the screen): no sample to set
     if (t === 'text' && (FORMATS[sen] || sen === 'APM'))
       rows.push(field('Shows', h('input', { value: ps ? ps.textContent : '', disabled: true, 'data-shows': `${id}:${j}`, title: 'The live clock: set what it shows with Format' })));
     else if (['text', 'label'].includes(t) && !s.children.length)
       rows.push(field(t === 'label' ? 'Text' : 'Sample', text(s.textContent, v => us('txt', x => { x.textContent = v; }))));
     if (['bar', 'arc', 'chart', 'marker', 'needle'].includes(t)) rows.push(field('Sample', attr('data-sample', '0–100')));
+    if (['text', 'label'].includes(t)) {
+      // as the element shows now: its own font, or the one it inherits
+      const own = fontOf(s);
+      rows.push(field('Font', fontPicker(own.family || (cs ? firstFont(cs.fontFamily) : 'Bahnschrift'), v => us('font', x => setFont(x, v, null)))));
+      const wt = own.weight || (cs ? String(cs.fontWeight) : '400');
+      rows.push(field('Weight', h('select', { onchange: e => us('weight', x => setFont(x, null, e.target.value)) },
+        WEIGHTS.map(([w, n]) => h('option', { value: w, selected: w === wt }, `${n} (${w})`)))));
+    }
     if (['text', 'label', 'icon'].includes(t)) {
       rows.push(field('Colour', color(MK.styleGet(s, 'color'), cs ? rgbHex(cs.color) : '', v => us('color', x => MK.styleSet(x, 'color', v)))));
       const fs = MK.styleGet(s, 'font-size') || (MK.styleGet(s, 'font') || '').match(/([\d.]+)px/)?.[1];
@@ -425,6 +1136,26 @@ function blockInspector(id) {
     out.push(h('div', { className: 'slot' }, h('div', { className: 'k' }, t + (sen ? ` · ${sen}` : '')), h('div', { className: 'grid' }, rows)));
   });
 
+  // a week strip (data-today labels): today's colour and weight, kept on the element around the labels
+  if (el.querySelector('[data-today]') || el.matches('[data-today]')) {
+    const host = el.matches('[data-today-color]') ? el : el.querySelector('[data-today-color]') || el;
+    const path = e => (host === el ? e : e.querySelector('[data-today-color]') || e);
+    out.push(h('div', { className: 'slot' }, h('div', { className: 'k' }, 'Today'), h('div', { className: 'grid' },
+      field('Colour', color(host.getAttribute('data-today-color'), '#FFB547', v => upd('tdc', e => {
+        const x = path(e); v ? x.setAttribute('data-today-color', v) : x.removeAttribute('data-today-color'); }))),
+      field('Bold', h('input', { type: 'checkbox', checked: (host.getAttribute('data-today-weight') || '700') >= '600',
+        onchange: ev => upd('tdw', e => path(e).setAttribute('data-today-weight', ev.target.checked ? '700' : '400')) })))));
+  }
+
+  // a plain box (a divider): its fill
+  if (!slotsOf(el).length) {
+    const bgv = MK.styleGet(el, 'background') || MK.styleGet(el, 'background-color');
+    out.push(h('div', { className: 'grid' }, field('Fill', color(bgv, pcs ? rgbHex(pcs.backgroundColor) : '', v => upd('fill', e => {
+      MK.styleSet(e, 'background-color', null);
+      MK.styleSet(e, 'background', v);
+    })))));
+  }
+
   // fixed text (captions, units)
   const texts = textsOf(el);
   if (texts.length) {
@@ -432,13 +1163,19 @@ function blockInspector(id) {
       h('div', { className: 'grid' }, texts.map((x, j) => field('Text', text(x.textContent, v => upd(`t${j}`, e => { textsOf(e)[j].textContent = v; })))))));
   }
 
+  // its group (a ready-made item): scaling, ungrouping and deleting it are on the group's own properties
+  const g = groupOf(id);
+  if (g) out.push(h('p', { className: 'hint' }, 'Part of ',
+    h('button', { className: 'link', onclick: () => select({ t: 'group', id }) }, groupName(g)),
+    '. Dragging and the arrow keys move just this element.'));
+
   const others = S.page.panels.filter(x => x !== p);
   out.push(h('div', { className: 'row' },
     h('button', { onclick: () => dupBlock(id) }, 'Duplicate'),
     h('button', { className: 'danger', onclick: () => delBlock(id) }, 'Delete'),
-    p ? h('button', { onclick: () => select({ t: 'panel', id: p.id }) }, 'Select panel') : '',
   ));
-  if (p && others.length) out.push(h('div', { className: 'row' }, h('label', {}, 'Move to ',
+  // moving one piece of a group moves the whole group (moveToPanel), so that's on the group
+  if (p && others.length && !g) out.push(h('div', { className: 'row' }, h('label', {}, 'Move to ',
     h('select', { onchange: e => e.target.value && moveToPanel(id, e.target.value) },
       h('option', { value: '' }, 'another panel…'), others.map(o => h('option', { value: o.id }, short(o.name)))))));
 
@@ -455,6 +1192,8 @@ function blockInspector(id) {
 function dupBlock(id) {
   const f = findBlock(id);
   const c = Object.assign(JSON.parse(JSON.stringify(f.block)), { id: MK.newId(), comments: [] });
+  // a copy of one piece doesn't join its group
+  if (itemOf(c.html)) { const e = MK.toEl(c.html); e.removeAttribute('data-item'); e.removeAttribute('data-scale'); c.html = e.outerHTML; }
   if (f.panel) c.rel += 30;
   edit(() => (f.panel ? f.panel.blocks : S.page.free).splice(f.index + 1, 0, c));
   select({ t: 'block', id: c.id });
@@ -466,13 +1205,16 @@ function delBlock(id) {
 }
 function moveToPanel(id, pid) {
   const f = findBlock(id), to = findPanel(pid).panel;
-  edit(() => {
-    f.panel.blocks.splice(f.index, 1);
-    f.block.rel = Math.min(f.block.rel, Math.max(0, to.height - 40));
-    f.block.before = false;
-    to.blocks.push(f.block);
-  });
-  select({ t: 'block', id });
+  // the whole group goes, keeping its layout
+  const mates = groupMates(id), top = Math.min(...mates.map(b => b.rel));
+  const shift = Math.min(top, Math.max(0, to.height - 40)) - top;
+  edit(() => mates.forEach(b => {
+    f.panel.blocks.splice(f.panel.blocks.indexOf(b), 1);
+    b.rel += shift;
+    b.before = false;
+    to.blocks.push(b);
+  }));
+  select({ t: S.sel && S.sel.t === 'group' ? 'group' : 'block', id });
 }
 
 // ---------- library ----------
@@ -521,48 +1263,16 @@ async function refreshPages() {
   const j = await api('/api/pages');
   S.designs = j.designs;
   S.order = { pages: j.pages, default: j.default };
-  renderPages();
+  renderTree();
 }
 
 // ---------- the pages: swipe order (pages.txt) and the start page ----------
-let pageDrag = -1;
-function renderPages() {
-  const ol = $('#pagelist');
-  ol.innerHTML = '';
-  const order = S.order.pages.filter(p => S.designs.includes(p));
-  const rest = S.designs.filter(d => !order.includes(d));
-  // without a default= line Rainmeter starts on the first page
-  const home = order.includes(S.order.default) ? S.order.default : order[0];
-  const row = (f, i) => {
-    const on = i >= 0, li = h('li', {
-      className: (f === S.opened ? 'sel ' : '') + (on ? '' : 'off'), draggable: on,
-      ondragstart: e => { pageDrag = i; e.dataTransfer.effectAllowed = 'move'; },
-      ondragover: e => { if (on && pageDrag >= 0) { e.preventDefault(); li.classList.add('over'); } },
-      ondragleave: () => li.classList.remove('over'),
-      ondrop: e => { e.preventDefault(); li.classList.remove('over'); movePage(pageDrag, i); pageDrag = -1; },
-      ondragend: () => { pageDrag = -1; },
-    },
-    h('span', { className: 'num' }, on ? i + 1 : '–'),
-    h('span', { className: 'nm', title: `screens\\${f}`, onclick: () => f !== S.opened && openDesign(f) }, f.replace(/\.html$/, '')),
-    f === 'settings.html' ? h('span', { className: 'h' }, 'swipe up') : [
-      h('label', { title: 'In the swipe order' },
-        h('input', { type: 'checkbox', checked: on, onchange: e => showPage(f, e.target.checked) }), 'Show'),
-      h('label', { title: 'The page shown when Rainmeter starts' },
-        h('input', { type: 'radio', name: 'homepage', checked: f === home, disabled: !on, onchange: () => saveOrder(order, f) }), 'Home'),
-    ]);
-    return li;
-  };
-  order.forEach((f, i) => ol.append(row(f, i)));
-  rest.forEach(f => ol.append(row(f, -1)));
-  if (S.page && !S.opened) ol.append(h('li', { className: 'sel off' }, h('span', { className: 'num' }, '–'),
-    h('span', { className: 'nm' }, `${S.page.name} (not saved yet)`)));
-}
 async function saveOrder(pages, def) {
   try {
     const j = await api('/api/order', { pages, default: def });
     S.order = { pages: j.pages, default: j.default };
   } catch (e) { status('pages.txt: ' + e.message, 'bad'); }
-  renderPages();
+  renderTree();
 }
 function movePage(from, to) {
   const order = S.order.pages.filter(p => S.designs.includes(p));
@@ -582,9 +1292,9 @@ function showPage(f, on) {
     order.splice(back ? Math.min(back.index, order.length) : order.length, 0, f);
     if (back && back.wasDefault) def = f;
   } else {
-    if (!order.length) { renderPages(); return alert('At least one page has to stay in the swipe order.'); }
+    if (!order.length) { renderTree(); return alert('At least one page has to stay in the swipe order.'); }
     if (home === f && !confirm(`${f.replace(/\.html$/, '')} is the Home page. Take it out of the swipe order? ` +
-        `Home moves to ${order[0].replace(/\.html$/, '')}.`)) { renderPages(); return; }
+        `Home moves to ${order[0].replace(/\.html$/, '')}.`)) { renderTree(); return; }
     S.removed[f] = { index: S.order.pages.indexOf(f), wasDefault: S.order.default === f };
     if (def === f) def = order[0];
   }
@@ -601,15 +1311,21 @@ async function refreshLibrary(only) {
   }
   const sens = new Set(KNOWN);
   S.library.forEach(pg => (MK.write(pg).match(/data-sensor="([^"]+)"/g) || []).forEach(m => sens.add(m.slice(13, -1))));
-  $('#sensors').innerHTML = '';
-  [...sens].sort().forEach(s => $('#sensors').append(h('option', { value: s })));
+  Object.keys(SENSOR_INFO).forEach(k => sens.add(k));
+  sens.delete('SET_<setting>');
+  SENSORS = sortSensors([...sens]);
+  const fonts = new Set();
+  S.library.forEach(pg => (MK.write(pg).match(/font(?:-family)?:[^;"]*?'([^']+)'/g) || [])
+    .forEach(m => fonts.add(m.match(/'([^']+)'/)[1])));
+  fonts.delete('Segoe Fluent Icons'); fonts.delete('Segoe MDL2 Assets');   // icon fonts
+  PAGE_FONTS = [...fonts];
 }
 function okToLeave() { return !S.dirty || confirm('Discard the unsaved changes to this page?'); }
 async function openDesign(file) {
   if (!okToLeave()) return;
   status('Opening…');
   S.page = await loadDesign(file);
-  S.opened = file; S.sel = null; S.hist = []; S.fut = []; S.saved = JSON.stringify(S.page);
+  S.opened = file; S.sel = null; S.hist = []; S.fut = []; S.saved = JSON.stringify(S.page); lastGroup = null; renderTools();
   $('#name').value = S.page.name;
   await refreshPages();
   render();
@@ -623,7 +1339,7 @@ async function newPage() {
   pg.file = n + '.html'; pg.name = n; pg.panels = []; pg.free = []; pg.trailing = [];
   pg.pre = pg.pre.replace(/<!--[\s\S]*?-->/, '<!-- Made with the ResMon panel maker (python maker\\serve.py). -->')
     .replace(/<title>[\s\S]*?<\/title>/, `<title>ResMon - ${n}</title>`);
-  S.page = pg; S.opened = null; S.sel = null; S.hist = []; S.fut = []; S.saved = null;
+  S.page = pg; S.opened = null; S.sel = null; S.hist = []; S.fut = []; S.saved = null; lastGroup = null; renderTools();
   $('#name').value = n;
   await refreshPages();
   render();
@@ -682,8 +1398,8 @@ setInterval(renderStatus, 1000);
 function render(opt) {
   if (!S.page) return;
   S.dirty = JSON.stringify(S.page) !== S.saved;
-  renderList();
-  if (!(opt && opt.keepInspector)) renderInspector();
+  renderTree();
+  if (!(opt && opt.keepInspector)) renderSide();
   renderPreview();
   renderStatus();
   $('#undo').disabled = !S.hist.length;
@@ -697,12 +1413,16 @@ function onKey(e) {
   if (typing) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
-  if (!S.sel || S.sel.t !== 'block') return;
+  // Esc: one level up (element → group → panel → page)
+  if (e.key === 'Escape' && S.sel) { selectUp(); return; }
+  // the tree has its own keys (arrows move through it)
+  if (e.target.closest && e.target.closest('#tree')) return;
+  if (!S.sel || (S.sel.t !== 'block' && S.sel.t !== 'group')) return;
+  const alone = S.sel.t === 'block';
   const step = e.shiftKey ? 10 : 1;
   const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-  if (d) { e.preventDefault(); moveBlock(S.sel.id, d[0], d[1]); return; }
-  if (e.key === 'Delete') { e.preventDefault(); delBlock(S.sel.id); }
-  if (e.key === 'Escape') select(null);
+  if (d) { e.preventDefault(); moveBlock(S.sel.id, d[0], d[1], alone); return; }
+  if (e.key === 'Delete') { e.preventDefault(); alone ? delBlock(S.sel.id) : delGroup(S.sel.id); }
 }
 document.addEventListener('keydown', onKey);
 
@@ -713,6 +1433,7 @@ $('#install').onclick = install;
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
 $('#addpanel').onclick = () => S.page && openLibrary();
+$('#newpanel').onclick = newPanel;
 $('#zin').onclick = () => { S.zoom = Math.min(1, +(S.zoom + 0.05).toFixed(2)); localStorage.setItem('mk-zoom', S.zoom); sizePreview(); };
 $('#zout').onclick = () => { S.zoom = Math.max(0.1, +(S.zoom - 0.05).toFixed(2)); localStorage.setItem('mk-zoom', S.zoom); sizePreview(); };
 document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
