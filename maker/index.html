@@ -9,12 +9,10 @@
 <body>
 <header>
   <b class="brand">Panel maker</b>
-  <label>Open <select id="open"></select></label>
   <button id="new">New page</button>
   <span class="sep"></span>
   <label>Name <input id="name" size="14" spellcheck="false"></label>
   <button id="save" class="primary" title="Ctrl+S">Save</button>
-  <label class="check"><input type="checkbox" id="inorder"> In swipe order</label>
   <button id="install" title="Rebuild the skin and put it on the screen (install-skin.ps1)">Install</button>
   <span class="sep"></span>
   <button id="undo" title="Ctrl+Z">Undo</button>
@@ -23,6 +21,10 @@
 </header>
 <main>
   <aside id="left">
+    <div class="head">Pages <span class="hint">swipe order</span></div>
+    <ol id="pagelist"></ol>
+    <p class="hint">Click a page to open it. Drag to change the order; <b>Show</b> puts a page in the swipe order;
+      <b>Home</b> is the page shown when Rainmeter starts.</p>
     <div class="head">Panels <button id="addpanel" class="small">+ Add panel</button></div>
     <ol id="panels"></ol>
     <p class="hint">Drag to reorder. Click a panel, or anything in the preview, to edit it. In the preview, click again

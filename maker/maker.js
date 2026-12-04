@@ -521,11 +521,74 @@ async function refreshPages() {
   const j = await api('/api/pages');
   S.designs = j.designs;
   S.order = { pages: j.pages, default: j.default };
-  const sel = $('#open');
-  sel.innerHTML = '';
-  sel.append(h('option', { value: '' }, S.opened ? '' : '—'));
-  S.designs.forEach(d => sel.append(h('option', { value: d, selected: d === S.opened }, d)));
-  $('#inorder').checked = !!S.opened && S.order.pages.includes(S.opened);
+  renderPages();
+}
+
+// ---------- the pages: swipe order (pages.txt) and the start page ----------
+let pageDrag = -1;
+function renderPages() {
+  const ol = $('#pagelist');
+  ol.innerHTML = '';
+  const order = S.order.pages.filter(p => S.designs.includes(p));
+  const rest = S.designs.filter(d => !order.includes(d));
+  // without a default= line Rainmeter starts on the first page
+  const home = order.includes(S.order.default) ? S.order.default : order[0];
+  const row = (f, i) => {
+    const on = i >= 0, li = h('li', {
+      className: (f === S.opened ? 'sel ' : '') + (on ? '' : 'off'), draggable: on,
+      ondragstart: e => { pageDrag = i; e.dataTransfer.effectAllowed = 'move'; },
+      ondragover: e => { if (on && pageDrag >= 0) { e.preventDefault(); li.classList.add('over'); } },
+      ondragleave: () => li.classList.remove('over'),
+      ondrop: e => { e.preventDefault(); li.classList.remove('over'); movePage(pageDrag, i); pageDrag = -1; },
+      ondragend: () => { pageDrag = -1; },
+    },
+    h('span', { className: 'num' }, on ? i + 1 : '–'),
+    h('span', { className: 'nm', title: `screens\\${f}`, onclick: () => f !== S.opened && openDesign(f) }, f.replace(/\.html$/, '')),
+    f === 'settings.html' ? h('span', { className: 'h' }, 'swipe up') : [
+      h('label', { title: 'In the swipe order' },
+        h('input', { type: 'checkbox', checked: on, onchange: e => showPage(f, e.target.checked) }), 'Show'),
+      h('label', { title: 'The page shown when Rainmeter starts' },
+        h('input', { type: 'radio', name: 'homepage', checked: f === home, disabled: !on, onchange: () => saveOrder(order, f) }), 'Home'),
+    ]);
+    return li;
+  };
+  order.forEach((f, i) => ol.append(row(f, i)));
+  rest.forEach(f => ol.append(row(f, -1)));
+  if (S.page && !S.opened) ol.append(h('li', { className: 'sel off' }, h('span', { className: 'num' }, '–'),
+    h('span', { className: 'nm' }, `${S.page.name} (not saved yet)`)));
+}
+async function saveOrder(pages, def) {
+  try {
+    const j = await api('/api/order', { pages, default: def });
+    S.order = { pages: j.pages, default: j.default };
+  } catch (e) { status('pages.txt: ' + e.message, 'bad'); }
+  renderPages();
+}
+function movePage(from, to) {
+  const order = S.order.pages.filter(p => S.designs.includes(p));
+  if (from < 0 || from === to || to < 0) return;
+  const [f] = order.splice(from, 1);
+  order.splice(to, 0, f);
+  saveOrder(order, S.order.default);
+}
+// taking a page out and back in puts it back where it was (and the start page stays the start page)
+S.removed = {};
+function showPage(f, on) {
+  const order = S.order.pages.filter(p => S.designs.includes(p) && p !== f);
+  const home = S.order.pages.includes(S.order.default) ? S.order.default : S.order.pages[0];
+  let def = S.order.default;
+  if (on) {
+    const back = S.removed[f];
+    order.splice(back ? Math.min(back.index, order.length) : order.length, 0, f);
+    if (back && back.wasDefault) def = f;
+  } else {
+    if (!order.length) { renderPages(); return alert('At least one page has to stay in the swipe order.'); }
+    if (home === f && !confirm(`${f.replace(/\.html$/, '')} is the Home page. Take it out of the swipe order? ` +
+        `Home moves to ${order[0].replace(/\.html$/, '')}.`)) { renderPages(); return; }
+    S.removed[f] = { index: S.order.pages.indexOf(f), wasDefault: S.order.default === f };
+    if (def === f) def = order[0];
+  }
+  saveOrder(order, def);
 }
 async function refreshLibrary(only) {
   for (const d of S.designs) {
@@ -543,7 +606,7 @@ async function refreshLibrary(only) {
 }
 function okToLeave() { return !S.dirty || confirm('Discard the unsaved changes to this page?'); }
 async function openDesign(file) {
-  if (!okToLeave()) { $('#open').value = S.opened || ''; return; }
+  if (!okToLeave()) return;
   status('Opening…');
   S.page = await loadDesign(file);
   S.opened = file; S.sel = null; S.hist = []; S.fut = []; S.saved = JSON.stringify(S.page);
@@ -580,28 +643,6 @@ async function save() {
   await refreshLibrary(file);
   render({ keepInspector: true });
   status(`Saved screens\\${file}`);
-}
-// taking a page out and back in puts it back where it was (and the start page stays the start page)
-async function setInOrder(on) {
-  if (!S.opened) { $('#inorder').checked = false; return alert('Save the page first.'); }
-  const f = S.opened, pages = S.order.pages.filter(p => p !== f);
-  let def = S.order.default;
-  if (on) {
-    const back = S.removed && S.removed.file === f ? S.removed : null;
-    pages.splice(back ? Math.min(back.index, pages.length) : pages.length, 0, f);
-    if (back && back.wasDefault) def = f;
-  } else {
-    if (def === f && !confirm(`${f} is the page shown when Rainmeter starts. Take it out of the swipe order anyway?`)) {
-      $('#inorder').checked = true; return;
-    }
-    S.removed = { file: f, index: S.order.pages.indexOf(f), wasDefault: def === f };
-    if (def === f) def = null;
-  }
-  try {
-    const j = await api('/api/order', { pages, default: def });
-    S.order = { pages: j.pages, default: j.default };
-    status(on ? `${f} is in the swipe order (page ${j.pages.indexOf(f) + 1} of ${j.pages.length})` : `${f} is out of the swipe order`);
-  } catch (e) { status('pages.txt: ' + e.message, 'bad'); }
 }
 async function install() {
   if (S.dirty) {
@@ -666,11 +707,9 @@ function onKey(e) {
 document.addEventListener('keydown', onKey);
 
 // ---------- wiring ----------
-$('#open').onchange = e => e.target.value && openDesign(e.target.value);
 $('#new').onclick = newPage;
 $('#save').onclick = save;
 $('#install').onclick = install;
-$('#inorder').onchange = e => setInOrder(e.target.checked);
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
 $('#addpanel').onclick = () => S.page && openLibrary();

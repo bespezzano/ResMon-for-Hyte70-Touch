@@ -418,16 +418,18 @@ python maker\serve.py
 
 It opens `http://127.0.0.1:8765/maker/`, served only to this PC. Stop it with Ctrl+C in that window.
 
-- **Open** any page in `screens\`, or start a **New page**. Panels are listed on the left: drag them to reorder, and
-  they restack with their gaps. Set a panel's name, accent colour, height and gap on the right.
+- **Pages** (top left) lists every page in `screens\`, numbered in swipe order. Click one to open it, or start a
+  **New page**. Drag the pages to reorder them. **Show** puts a page in the swipe order, and **Home** picks the page
+  shown when Rainmeter starts. These changes go straight into `pages.txt`. Settings has no number: you open it by
+  swiping up.
+- **Panels** are listed below the pages. Drag them to reorder, and they restack with their gaps. Set a panel's name, accent colour, height and gap on the right.
 - **+ Add panel** copies a panel from any of your pages, with the styles it needs. Where the page you're editing
   styles a class differently, the copy's class gets renamed (`stat` → `stat-weather`), so neither look changes.
 - **Inside a panel**, click anything in the preview. Click again on the same spot to pick what's underneath. You
   can change its sensor and format, sample value, colour, size and warning threshold; edit fixed text; drag it, or
   nudge it with the arrow keys (Shift: 10 px); and duplicate, delete or move it to another panel. *Add to this panel*
   places a new value, caption, title, bar, gauge or chart. The *HTML* box covers anything else.
-- **Save** writes `screens\<name>.html`, keeping the previous version in `maker\backups\`. **In swipe order**
-  adds the page to `pages.txt`, and **Install** runs `install-skin.ps1`. Undo and redo use Ctrl+Z and Ctrl+Y, and
+- **Save** writes `screens\<name>.html`, keeping the previous version in `maker\backups\`, and **Install** runs `install-skin.ps1`. Undo and redo use Ctrl+Z and Ctrl+Y, and
   Ctrl+S saves.
 
 The editor keeps a page flat, the way the builder reads it. Each piece belongs to the panel it starts in, and the
