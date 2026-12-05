@@ -509,7 +509,7 @@ def build(design, size=None, out=None, pages=None, index=0, gear=False):
                     f"{url}&scale={k}&only={gr['name']}&ox={gr['x']}&oy={gr['y']}{thq}"])
         groups.append(dict(gr, x=gx, y=gy, w=gw, h=gh))
     for r in g["runs"]:
-        for a in ("x", "y", "w", "h", "size", "clipW", "lineH"):
+        for a in ("x", "y", "w", "h", "size", "clipW", "lineH", "ox", "oy"):
             if r.get(a) is not None:
                 r[a] *= k
     for mt in g["meters"]:
@@ -1013,6 +1013,10 @@ Substitute="^[^:]*:\\s*([^:]+?)\\s*(:.*)?$":"\\1"
                          f'[!SetVariable col_{nm}1 "{rm(col)}"][!SetVariable col_{nm}0 "{rm(light(col))}"]')
         else:
             src = f"Text={r['text']}\n"
+        # stretched text (transform: scale(x, y) in the design): the same scale, from the same point, in skin pixels
+        if r.get("sx") is not None:
+            sx, sy = r["sx"], r["sy"]
+            src += f"TransformationMatrix={sx:.4f};0;0;{sy:.4f};{r['ox'] * (1 - sx):.2f};{r['oy'] * (1 - sy):.2f}\n"
         meters.append(f"""[{nm}]
 Meter=String
 {src}X={xs}

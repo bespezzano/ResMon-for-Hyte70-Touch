@@ -280,6 +280,75 @@ function previewEl(blockId, slot) {
   return slotsOf(b)[slot];
 }
 
+// ---------- text sized by its box ----------
+// a text element (every live slot in it is text or a label) is sized by the box its text takes, not by a font size
+function isTextual(el) {
+  const sl = slotsOf(el);
+  return sl.length > 0 && sl.every(x => ['text', 'label'].includes(x.dataset.lc));
+}
+// the box the text itself takes in the preview (all its letters), in page px
+function textBox(pv) {
+  const d = pv.ownerDocument, st = d.getElementById('stage');
+  const sr = st.getBoundingClientRect(), k = sr.width / 1100 || 1;
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+  const walk = d.createTreeWalker(pv, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.textContent.trim()) continue;
+    const rg = d.createRange();
+    rg.selectNodeContents(n);
+    for (const q of rg.getClientRects()) {
+      if (!q.width) continue;
+      l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+    }
+  }
+  return l === Infinity ? null : { w: (r - l) / k, h: (b - t) / k };
+}
+// the text's size: as measured in the preview, or, until the preview has redrawn after a resize, what it was made
+const FITTED = {};   // block id -> { html, w, h } after its last resize
+function measureText(id) {
+  const c = FITTED[id], b = findBlock(id)?.block;
+  if (c && b && c.html === b.html) return c;
+  const pv = previewEl(id);
+  return pv ? textBox(pv) : null;
+}
+// which side of a text element stays put when it grows: 0 left, 0.5 centre, 1 right (as the skin anchors it)
+function textAnchor(pv) {
+  const cs = pv.ownerDocument.defaultView.getComputedStyle(pv);
+  const al = pv.dataset.align;   // a live value's own anchor (on the element itself)
+  if (al) return { right: 1, center: 0.5 }[al] || 0;
+  if (/right|end/.test(cs.textAlign) || cs.justifyContent === 'flex-end') return 1;
+  if (cs.textAlign === 'center' || cs.justifyContent === 'center') return 0.5;
+  return 0;
+}
+// sizes a text element so its text is v px wide (dim 'w') or tall ('h'): its font, spacing and box grow or shrink
+// together, so the text keeps its shape, and its anchored side stays where it is
+function fitText(id, dim, v) {
+  const pv = previewEl(id), tb = measureText(id);
+  if (!pv || !tb || !(v > 0)) return;
+  const k = v / (dim === 'w' ? tb.w : tb.h);
+  if (!isFinite(k) || Math.abs(k - 1) < 0.002) return;
+  const b = findBlock(id).block, cs = pv.ownerDocument.defaultView.getComputedStyle(pv);
+  const c = FITTED[id] && FITTED[id].html === b.html ? FITTED[id] : null;   // a resize the preview hasn't drawn yet
+  const w0 = c ? c.boxW : parseFloat(cs.width) || 0, l0 = MK.px(MK.styleGet(MK.toEl(b.html), 'left')) ?? (parseFloat(cs.left) || 0);
+  const a = textAnchor(pv);
+  edit(() => {
+    const e = MK.toEl(b.html), top = MK.styleGet(e, 'top');
+    scaleEl(e, k);
+    MK.styleSet(e, 'left', `${Math.round(l0 + (w0 - w0 * k) * a)}px`);
+    MK.styleSet(e, 'top', top);
+    b.html = e.outerHTML;
+    FITTED[id] = { html: b.html, w: tb.w * k, h: tb.h * k, boxW: w0 * k };
+  });
+}
+// a Width or Height field of a text element: applied on Enter or leaving the field; it shows the text's size in
+// the preview as drawn (showPreview fills it in after each redraw)
+function textDimField(id, dim) {
+  const tb = measureText(id);
+  return h('input', { type: 'number', min: 1, step: 1, value: tb ? Math.round(tb[dim]) : '', 'data-textbox': `${id}:${dim}`,
+    title: `The text's ${dim === 'w' ? 'width' : 'height'}: the font grows or shrinks to it (Enter)`,
+    onchange: e => fitText(id, dim, +e.target.value) });
+}
+
 let click = { x: -99, y: -99 }, drag = null;
 document.querySelectorAll('.pv').forEach(f => f.addEventListener('load', () => {
   if (f !== back) return;
@@ -289,18 +358,40 @@ document.querySelectorAll('.pv').forEach(f => f.addEventListener('load', () => {
   const w = f.contentWindow;
   w.requestAnimationFrame(() => w.requestAnimationFrame(() => {
     if (f !== back || f.contentDocument !== d) return;
+    stretchBoxes(d);
     [front, back] = [back, front];
     front.classList.remove('back');
     back.classList.add('back');
     showPreview(d);
   }));
 }));
+// stretched text (transform: scale) is drawn bigger than the box it takes up; in the preview only (not the saved
+// design), margins make its box as big as it looks, so the outline, the group box and clicks follow the stretch.
+// The extra goes on the side away from where it's stretched from (its transform-origin) and below it.
+function stretchBoxes(d) {
+  d.querySelectorAll('[data-lc="text"], [data-lc="label"]').forEach(el => {
+    const cs = d.defaultView.getComputedStyle(el);
+    if (cs.transform === 'none') return;
+    const m = new DOMMatrix(cs.transform);
+    if (m.b || m.c) return;
+    const w = el.offsetWidth, h = el.offsetHeight, a = w ? parseFloat(cs.transformOrigin) / w : 0;
+    const dw = w * (m.a - 1), dh = h * (m.d - 1);
+    el.style.marginLeft = `${dw * a}px`;
+    el.style.marginRight = `${dw * (1 - a)}px`;
+    el.style.marginBottom = `${dh}px`;
+  });
+}
 function showPreview(d) {
   markSelection();
   // the clock fields in the inspector: what the preview shows now (after a format change)
   document.querySelectorAll('[data-shows]').forEach(i => {
     const [bid, j] = i.dataset.shows.split(':'), el = previewEl(bid, +j);
     if (el) i.value = el.textContent;
+  });
+  document.querySelectorAll('[data-textbox]').forEach(i => {
+    const [bid, dim] = i.dataset.textbox.split(':'), el = previewEl(bid), tb = el && textBox(el);
+    if (FITTED[bid] && findBlock(bid)?.block.html === FITTED[bid].html && tb) Object.assign(FITTED[bid], tb);
+    if (tb && document.activeElement !== i) i.value = Math.round(tb[dim]);
   });
   d.addEventListener('mousedown', e => {
     e.preventDefault();
@@ -728,6 +819,11 @@ function setFont(x, family, weight) {
     if (weight) MK.styleSet(x, 'font-weight', weight);
   }
 }
+// an element's stretch, [x, y], from its transform: scale(x[, y]) (1, 1: none)
+function stretchOf(el) {
+  const m = /scale\(\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/.exec(MK.styleGet(el, 'transform') || '');
+  return m ? [+m[1], +(m[2] ?? m[1])] : [1, 1];
+}
 // a menu of fonts, each written in itself; value: the font the element shows now
 function fontPicker(value, onchange) {
   const sel = h('select', { className: 'font-pick', style: `font-family:'${value}'` });
@@ -1077,12 +1173,14 @@ function blockInspector(id) {
   const upd = (k, fn) => edit(() => { const e = MK.toEl(b.html); fn(e); b.html = e.outerHTML; }, key(k));
   const pxField = (prop, ph) => num(MK.px(MK.styleGet(el, prop)), ph, v => upd(prop, e => MK.styleSet(e, prop, v === null ? null : `${v}px`)));
   const out = [h('h3', {}, describe(b), h('small', {}, p ? 'element' : 'outside the panels'))];
+  const textual = isTextual(el);   // text: Width and Height size its font
   out.push(h('div', { className: 'grid' },
     field('Left', pxField('left', pcs ? Math.round(parseFloat(pcs.left)) : '')),
     p ? field('Top (in panel)', num(Math.round(b.rel), '', v => v !== null && edit(() => { b.rel = v; }, key('rel'))))
       : field('Top', pxField('top', '')),
-    field('Width', pxField('width', pcs ? Math.round(parseFloat(pcs.width)) : '')),
-    field('Height', pxField('height', pcs ? Math.round(parseFloat(pcs.height)) : '')),
+    ...(textual ? [field('Width', textDimField(id, 'w')), field('Height', textDimField(id, 'h'))]
+      : [field('Width', pxField('width', pcs ? Math.round(parseFloat(pcs.width)) : '')),
+        field('Height', pxField('height', pcs ? Math.round(parseFloat(pcs.height)) : ''))]),
   ));
 
   // the live slots (data-lc) in it
@@ -1115,11 +1213,28 @@ function blockInspector(id) {
       const wt = own.weight || (cs ? String(cs.fontWeight) : '400');
       rows.push(field('Weight', h('select', { onchange: e => us('weight', x => setFont(x, null, e.target.value)) },
         WEIGHTS.map(([w, n]) => h('option', { value: w, selected: w === wt }, `${n} (${w})`)))));
+      // stretch: the letters drawn wider or taller than the font makes them (transform: scale on the element),
+      // from the side the text is anchored to and its top; the skin draws it the same way
+      const [sx, sy] = stretchOf(s);
+      const setStretch = (x, ax, v) => {
+        const cur = stretchOf(x), nx = ax === 'x' ? v : cur[0], ny = ax === 'y' ? v : cur[1];
+        if (Math.abs(nx - 1) < 1e-3 && Math.abs(ny - 1) < 1e-3) { MK.styleSet(x, 'transform', null); MK.styleSet(x, 'transform-origin', null); return; }
+        MK.styleSet(x, 'transform', `scale(${+nx.toFixed(3)}, ${+ny.toFixed(3)})`);
+        // a transform doesn't apply to an inline element (a span in a line)
+        const ps = previewEl(id, j);
+        if (ps && ps.ownerDocument.defaultView.getComputedStyle(ps).display === 'inline') MK.styleSet(x, 'display', 'inline-block');
+        const pv = previewEl(id), a = pv ? textAnchor(pv) : 0;
+        MK.styleSet(x, 'transform-origin', `${a === 1 ? 'right' : a === 0.5 ? 'center' : 'left'} top`);
+      };
+      const pct = (ax, v0) => h('input', { type: 'number', min: 10, step: 5, value: Math.round(v0 * 100), placeholder: '100',
+        title: 'Enter to apply', onchange: e => { const v = +e.target.value || 100; us(`st${ax}`, x => setStretch(x, ax, v / 100)); } });
+      rows.push(field('Stretch %', h('div', { className: 'stretch' },
+        h('span', {}, '↔'), pct('x', sx), h('span', {}, '↕'), pct('y', sy))));
     }
     if (['text', 'label', 'icon'].includes(t)) {
       rows.push(field('Colour', color(MK.styleGet(s, 'color'), cs ? rgbHex(cs.color) : '', v => us('color', x => MK.styleSet(x, 'color', v)))));
       const fs = MK.styleGet(s, 'font-size') || (MK.styleGet(s, 'font') || '').match(/([\d.]+)px/)?.[1];
-      rows.push(field('Size', num(MK.px(fs), cs ? Math.round(parseFloat(cs.fontSize)) : '', v => us('size', x => {
+      if (!textual || t === 'icon') rows.push(field('Size', num(MK.px(fs), cs ? Math.round(parseFloat(cs.fontSize)) : '', v => us('size', x => {
         const font = MK.styleGet(x, 'font');
         if (font && /[\d.]+px/.test(font) && v !== null) MK.styleSet(x, 'font', font.replace(/[\d.]+px/, `${v}px`));
         else MK.styleSet(x, 'font-size', v === null ? null : `${v}px`);

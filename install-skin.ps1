@@ -25,7 +25,7 @@ Add-Type -AssemblyName System.Windows.Forms
 $t = [System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.Bounds.Height -gt $_.Bounds.Width } | Select-Object -First 1
 if (-not $t) { $t = [System.Windows.Forms.Screen]::AllScreens | Where-Object { -not $_.Primary } | Select-Object -First 1 }
 
-$designs = $Pages | ForEach-Object { "$root\screens\$_" }
+$designs = @($Pages | ForEach-Object { "$root\screens\$_" })   # @(): one page stays a list (a lone string splats per letter)
 $out = & python -I "$root\rainmeter\build_skin.py" @designs --size $(if ($Size) { $Size } else { "$($t.Bounds.Width)x$($t.Bounds.Height)" }) --default "$root\screens\$default"
 if ($LASTEXITCODE) { throw 'Skin build failed' }
 $out | Where-Object { $_ -notlike 'PAGES=*' } | Write-Host

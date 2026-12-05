@@ -216,3 +216,8 @@ dialog::backdrop { background:#000b; }
 .sensor-list > div.opt { padding-left:26px; }
 .sensor-list > div[hidden] { display:none; }
 .sensor-list > div.group i { display:inline-block; }
+
+/* a text element's stretch: wider ↔ and taller ↕, in % */
+.stretch { display:flex; align-items:center; gap:6px; }
+.stretch span { color:var(--dim); }
+#inspector .grid .stretch input { width:0; flex:1; min-width:0; }

@@ -11,6 +11,7 @@
      data-sensor="HW:<HWiNFO label>"     any value HWiNFO exports to the gadget registry
      data-decimals="1"                   override number formatting on text slots
      data-warn="85" data-warn-color="#F44"  switch colour at a threshold (text, bar, arc, needle)
+     style="transform:scale(1, 1.3)" on a text slot: stretched text (taller here); the skin draws it the same way
      data-today="1".."7" on a label (Monday 1 ... Sunday 7): on that weekday it takes data-today-color (on it or on
        an element around it) and data-today-weight (default 700, bold); a week strip of MON ... SUN */
 (function () {
@@ -351,7 +352,20 @@
     const t = tn.textContent, a = t.length - t.trimStart().length, b = t.trimEnd().length;
     const rg = document.createRange(); rg.setStart(tn, a); rg.setEnd(tn, b);
     const cs = getComputedStyle(el), d = el.dataset;
-    return Object.assign(box(rg.getBoundingClientRect()), {
+    // stretched text (transform: scale(x, y) on the element): measured as it would be unstretched, with the stretch
+    // and the point it's stretched from (transform-origin, in page px), so the skin can draw it the same way
+    const m = cs.transform && cs.transform !== 'none' ? new DOMMatrix(cs.transform) : null;
+    let st = {}, r0;
+    if (m && !m.b && !m.c && (Math.abs(m.a - 1) > 1e-3 || Math.abs(m.d - 1) > 1e-3)) {
+      const keep = el.style.transform;
+      el.style.transform = 'none';
+      r0 = rg.getBoundingClientRect();
+      const eb = el.getBoundingClientRect(), [ox, oy] = cs.transformOrigin.split(' ').map(parseFloat);
+      const o = box({ left: eb.left + ox * scale, top: eb.top + oy * scale, width: 0, height: 0 });
+      st = { sx: m.a, sy: m.d, ox: o.x, oy: o.y };
+      el.style.transform = keep;
+    }
+    return Object.assign(box(r0 || rg.getBoundingClientRect()), st, {
       text: el.innerText.trim(), live: d.lc === 'text', sensor: d.sensor, sub: d.sub, decimals: d.decimals,
       warn: d.warn, warnColor: d.warnColor, colorVar: d.colorVar, anchor, chained,
       today: d.today, todayColor: todayOf(el).color, todayWeight: todayOf(el).weight,
