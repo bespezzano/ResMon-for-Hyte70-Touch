@@ -12,8 +12,11 @@ settings.inc
 rainmeter/ResMon/
 dist/
 
-# local tools
-.claude/
+# local tools (except the panel skill, which is shared)
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/resmon-panel/
 __pycache__/
 *.pyc
 

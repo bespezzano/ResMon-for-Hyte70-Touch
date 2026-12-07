@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: split-network-panel
+expected_outcome: |
+  The network panel is replaced by two panels (download and upload), each with its value, unit and chart, laid out in the flat panel pattern, within y 3700, with nothing else on the page changed.

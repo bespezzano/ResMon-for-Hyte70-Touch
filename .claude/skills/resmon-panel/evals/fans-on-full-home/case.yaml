@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: fans-on-full-home
+expected_outcome: |
+  The GPU fans already show in the GPU panel and the pump belongs with the CPU, so the skill stops and asks the user how to proceed (new panel as asked, extend the existing panels, or skip what's already shown) before editing the page.
