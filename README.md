@@ -431,6 +431,10 @@ It opens `http://127.0.0.1:8765/maker/`, served only to this PC. Stop it with Ct
   swiping up.
 - **Panels** are listed below the pages. Drag them to reorder, and they restack with their gaps. The selected
   panel's properties show under the list: name, background, edge colour and width, accent colour, height and gap.
+- **Panel sizes**: a *full* panel spans the page (1000 px wide, as tall as its content). A *small* panel is about a
+  quarter of that (480×480), and two sit side by side in a row (x 50 and 570); a *medium* panel would be two small
+  ones side by side. A small panel's **Beside** box puts it in the row of the panel before it, and **Move left** /
+  **Move right** move it to the other side of its row, swapping with the small panel already there.
 - **+ New panel** adds an empty frame below the selected panel. **Copy from a page…** copies a ready-made panel from
   any of your pages, with the styles it needs. Where the page you're editing styles a class differently, the copy's
   class gets renamed (`stat` → `stat-weather`), so neither look changes.

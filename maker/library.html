@@ -22,7 +22,7 @@
            border:2px solid #1A2840; box-shadow:0 20px 60px #0008, inset 0 1px 0 #ffffff10; }
   .panel::before { content:''; position:absolute; left:40px; right:40px; top:-2px; height:3px; border-radius:3px;
                    background:linear-gradient(90deg,transparent,var(--acc),transparent); }
-  .cyan { --acc:#3DE0FF; } .pink { --acc:#FF4FA3; } .amber { --acc:#FFB547; } .green { --acc:#5BFFB0; }
+  .cyan { --acc:#3DE0FF; } .pink { --acc:#FF4FA3; } .amber { --acc:#FFB547; } .green { --acc:#5BFFB0; } .coral { --acc:#FF8A65; }
 
   .tag  { font:600 34px 'Bahnschrift'; letter-spacing:8px; color:var(--acc); }
   .model{ font:300 34px 'Bahnschrift'; color:#8FA3BF; }
@@ -39,9 +39,9 @@
 </head>
 <body>
 <div id="stage" data-width="1100" data-height="3840">
-  <!-- ================= CPU (HALF WIDTH) ================= -->
-  <!-- CPU | GPU: two half-width panels side by side -->
-  <!-- a half-width panel: left and width override .panel's, so two sit side by side -->
+  <!-- ================= CPU (SMALL) ================= -->
+  <!-- CPU | GPU: two small panels side by side -->
+  <!-- a small panel (480×480, a quarter of a full one): left and width override .panel's, so two sit side by side -->
   <div class="panel cyan" style="left:50px; width:480px; top:60px; height:480px"></div>
   <div class="abs cyan" style="left:100px; top:100px"><span class="tag" data-lc="label">CPU</span></div>
   <!-- temperature gauge (outer) + load gauge (inner) -->
@@ -57,8 +57,41 @@
     <span><span data-lc="text" data-sensor="CPULOAD" style="font:400 44px 'Bahnschrift'; line-height:1; color:#5BFFB0">32</span><span class="unit" style="font-size:26px"> %</span></span>
   </div>
 
-  <!-- ================= GPU (HALF WIDTH) ================= -->
-  <!-- a half-width panel: left and width override .panel's, so two sit side by side -->
+  <!-- ================= MUSIC (SMALL) ================= -->
+  <!-- a small panel (480×480, a quarter of a full one): the album art fills it, with the track and the controls over its faded bottom (NP_*).
+       The art is a live picture, drawn over the panel's static art, so everything on top of it is live (labels,
+       text, the progress bar); the circles behind the buttons sit where the art has faded out. -->
+  <div class="panel cyan" style="left:570px; width:480px; top:60px; height:480px"></div>
+  <div data-lc="image" data-sensor="NP_ART" class="abs" style="left:586px; top:76px; width:448px; height:448px">
+    <!-- preview only: a stand-in cover with the fades the real one gets (the skin draws the live art here) -->
+    <div style="width:100%; height:100%; background:radial-gradient(circle at 30% 30%, #FF4FA3 0, #7A3BFF 38%, #13204A 75%); -webkit-mask-image:linear-gradient(to bottom, #0008 0, #000 16%, #000 50%, transparent 83.6%); mask-image:linear-gradient(to bottom, #0008 0, #000 16%, #000 50%, transparent 83.6%)"></div>
+  </div>
+  <div class="abs cyan" style="left:620px; top:100px"><span class="tag" data-lc="label">MUSIC</span></div>
+  <span data-lc="text" data-sensor="NP_TITLE" data-align="left" data-lines="1" class="abs"
+        style="left:620px; top:318px; width:380px; font:500 40px 'Bahnschrift'; line-height:1; color:#F4F8FF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Midnight City</span>
+  <span data-lc="text" data-sensor="NP_ARTIST" data-align="left" data-lines="1" class="abs"
+        style="left:620px; top:366px; width:380px; font:400 28px 'Bahnschrift'; line-height:1; color:#3DE0FF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">M83</span>
+  <div data-lc="bar" data-sensor="NP_PROGRESS" data-max="100" data-on="#3DE0FF" data-gradient="#FF4FA3" data-off="#1A2840" data-radius="3"
+       data-sample="38" class="abs" style="left:620px; top:412px; width:380px; height:6px"></div>
+  <!-- controls: previous, play/pause, next -->
+  <div class="abs" style="left:646px; top:444px; width:68px; height:68px; border-radius:50%; box-sizing:border-box; background:#0C1424; border:2px solid #1A2840"></div>
+  <div class="abs" style="left:646px; top:463px; width:68px; display:flex; justify-content:center">
+    <span style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:30px; color:#E8F1FF">&#xE892;</span>
+  </div>
+  <div class="abs" style="left:764px; top:432px; width:92px; height:92px; border-radius:50%; box-sizing:border-box; background:linear-gradient(135deg,#3DE0FF,#5BA8FF)"></div>
+  <div class="abs" style="left:764px; top:457px; width:92px; display:flex; justify-content:center">
+    <span data-lc="text" data-sensor="NP_PLAYICON" style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:42px; color:#04060B">&#xE769;</span>
+  </div>
+  <div class="abs" style="left:906px; top:444px; width:68px; height:68px; border-radius:50%; box-sizing:border-box; background:#0C1424; border:2px solid #1A2840"></div>
+  <div class="abs" style="left:906px; top:463px; width:68px; display:flex; justify-content:center">
+    <span style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:30px; color:#E8F1FF">&#xE893;</span>
+  </div>
+  <div data-lc="button" data-action="Prev" class="abs" style="left:630px; top:428px; width:100px; height:100px"></div>
+  <div data-lc="button" data-action="PlayPause" class="abs" style="left:752px; top:420px; width:116px; height:116px"></div>
+  <div data-lc="button" data-action="Next" class="abs" style="left:890px; top:428px; width:100px; height:100px"></div>
+
+  <!-- ================= GPU (SMALL) ================= -->
+  <!-- a small panel (480×480, a quarter of a full one): left and width override .panel's, so two sit side by side -->
   <div class="panel pink" style="left:570px; width:480px; top:580px; height:480px"></div>
   <div class="abs pink" style="left:620px; top:620px"><span class="tag" data-lc="label">GPU</span></div>
   <!-- temperature gauge (outer) + load gauge (inner) -->
@@ -74,8 +107,8 @@
     <span><span data-lc="text" data-sensor="GPULOAD" style="font:400 44px 'Bahnschrift'; line-height:1; color:#5BFFB0">99</span><span class="unit" style="font-size:26px"> %</span></span>
   </div>
 
-  <!-- ================= MEMORY (HALF WIDTH) ================= -->
-  <!-- a half-width panel: left and width override .panel's, so two sit side by side -->
+  <!-- ================= MEMORY (SMALL) ================= -->
+  <!-- a small panel (480×480, a quarter of a full one): left and width override .panel's, so two sit side by side -->
   <div class="panel amber" style="left:50px; width:480px; top:1100px; height:480px"></div>
   <div class="abs amber" style="left:100px; top:1140px"><span class="tag" data-lc="label">MEMORY</span></div>
   <div class="abs" style="left:100px; top:1220px; width:380px; display:flex; justify-content:space-between; align-items:baseline">
@@ -89,8 +122,8 @@
   </div>
   <div data-lc="bar" data-sensor="GPURAMLOAD" data-segments="20" data-gap="5" data-on="#B06CFF" data-gradient="#7AA8FF" data-off="#1C1430" data-sample="45" class="abs" style="left:100px; top:1465px; width:380px; height:32px"></div>
 
-  <!-- ================= NETWORK (HALF WIDTH) ================= -->
-  <!-- a half-width panel: left and width override .panel's, so two sit side by side -->
+  <!-- ================= NETWORK (SMALL) ================= -->
+  <!-- a small panel (480×480, a quarter of a full one): left and width override .panel's, so two sit side by side -->
   <div class="panel green" style="left:570px; width:480px; top:1620px; height:480px"></div>
   <div class="abs green" style="left:620px; top:1660px"><span class="tag" data-lc="label">NETWORK</span></div>
   <div class="abs" style="left:620px; top:1740px; width:380px; display:flex; justify-content:space-between; align-items:baseline">
@@ -103,6 +136,104 @@
     <span><span data-lc="text" data-sensor="UPSPEED" style="font:400 48px 'Bahnschrift'; color:#3DE0FF">14</span><span class="unit" data-lc="text" data-sensor="UPSPEED_UNIT" data-align="left" style="font-size:30px"> KB/s</span></span>
   </div>
   <div data-lc="chart" data-sensor="UPSPEED" data-max="auto" data-step="6" data-color="#3DE0FF" data-fill-color="#3DE0FF20" data-line-width="3" class="abs" style="left:620px; top:1960px; width:380px; height:70px; border-bottom:2px solid #1A2840"></div>
+
+  <!-- ================= CLOCK (SMALL) ================= -->
+  <!-- a small panel (480×480, a quarter of a full one): left and width override .panel's, so two sit side by side -->
+  <div class="panel amber" style="left:50px; width:480px; top:2140px; height:480px"></div>
+  <div class="abs" style="left:50px; top:2235px; width:480px; display:flex; justify-content:center">
+    <span data-lc="text" data-sensor="TIME" data-sub="h:m" style="font:300 150px 'Impact'; line-height:1; color:#F4F8FF">18:05</span>
+  </div>
+  <div class="abs" style="left:50px; top:2430px; width:480px; display:flex; justify-content:center">
+    <span data-lc="text" data-sensor="DAY" data-sub="Day_full" style="font:300 48px 'Arial Black'; color:#FFB547; line-height:1">Wednesday</span>
+  </div>
+  <div class="abs" style="left:50px; top:2510px; width:480px; display:flex; justify-content:center; gap:12px; font:300 30px 'Bahnschrift'; color:#8FA3BF; line-height:1">
+    <span data-lc="text" data-sensor="DATE" data-sub="D_num" data-align="right">25</span>
+    <span data-lc="text" data-sensor="DATE" data-sub="M_full" data-align="center">November</span>
+    <span data-lc="text" data-sensor="DATE" data-sub="Y" data-align="left">2026</span>
+  </div>
+
+  <!-- ================= CLAUDE (SMALL) ================= -->
+  <!-- a small Claude plan usage panel (CLAUDE_*: see the README) -->
+  <div class="panel coral" style="left:570px; width:480px; top:2660px; height:480px"></div>
+  <div class="abs coral" style="left:620px; top:2700px"><span class="tag" data-lc="label">CLAUDE</span></div>
+  <!-- session: %, reset time, thin bar -->
+  <div class="abs cap" style="left:620px; top:2772px; font-size:22px; letter-spacing:4px">Session</div>
+  <span data-lc="text" data-sensor="CLAUDE_SESSION" data-align="right" data-warn="90" data-warn-color="#FF3B3B" style="position:absolute; left:820px; top:2760px; width:140px; text-align:right; font:400 48px 'Bahnschrift'; line-height:1; color:#F4F8FF">100</span>
+  <span style="position:absolute; left:968px; top:2772px; font:300 32px 'Bahnschrift'; line-height:1; color:#6B7F9C">%</span>
+  <div style="position:absolute; left:620px; top:2825px; font:400 18px 'Bahnschrift'; letter-spacing:3px; color:#6B7F9C; text-transform:uppercase">Resets</div>
+  <span data-lc="text" data-sensor="CLAUDE_SESSION_RESET" data-align="left" style="position:absolute; left:720px; top:2820px; font:400 28px 'Bahnschrift'; line-height:1; color:#E8F1FF">2h 10m</span>
+  <div data-lc="bar" data-sensor="CLAUDE_SESSION" data-max="100" data-segments="40" data-gap="3" data-on="#FF8A65" data-gradient="#FF4FA3" data-off="#2E1A16" data-warn="90" data-warn-color="#FF3B3B" data-sample="100" style="position:absolute; left:620px; top:2865px; width:380px; height:14px"></div>
+  <!-- week: %, reset time, thin bar -->
+  <div class="abs cap" style="left:620px; top:2912px; font-size:22px; letter-spacing:4px">Week</div>
+  <span data-lc="text" data-sensor="CLAUDE_WEEK" data-align="right" data-warn="90" data-warn-color="#FF3B3B" style="position:absolute; left:820px; top:2900px; width:140px; text-align:right; font:400 48px 'Bahnschrift'; line-height:1; color:#FFC46B">12</span>
+  <span style="position:absolute; left:968px; top:2912px; font:300 32px 'Bahnschrift'; line-height:1; color:#6B7F9C">%</span>
+  <div style="position:absolute; left:620px; top:2965px; font:400 18px 'Bahnschrift'; letter-spacing:3px; color:#6B7F9C; text-transform:uppercase">Resets</div>
+  <span data-lc="text" data-sensor="CLAUDE_WEEK_RESET" data-align="left" style="position:absolute; left:720px; top:2960px; font:400 28px 'Bahnschrift'; line-height:1; color:#E8F1FF">3d 4h</span>
+  <div data-lc="bar" data-sensor="CLAUDE_WEEK" data-max="100" data-segments="40" data-gap="3" data-on="#FFC46B" data-gradient="#FF8A65" data-off="#2E2414" data-warn="90" data-warn-color="#FF3B3B" data-sample="12" style="position:absolute; left:620px; top:3005px; width:380px; height:14px"></div>
+  <!-- when the week runs out, and when the numbers were fetched -->
+  <div style="position:absolute; left:620px; top:3052px; font:400 18px 'Bahnschrift'; letter-spacing:3px; color:#6B7F9C; text-transform:uppercase">Runs out</div>
+  <span data-lc="text" data-sensor="CLAUDE_WEEK_OUT" data-align="left" style="position:absolute; left:740px; top:3047px; font:400 26px 'Bahnschrift'; line-height:1; color:#F4F8FF">after reset</span>
+  <div style="position:absolute; left:620px; top:3090px; font:400 18px 'Bahnschrift'; letter-spacing:3px; color:#6B7F9C; text-transform:uppercase">Updated</div>
+  <span data-lc="text" data-sensor="CLAUDE_UPDATED" data-align="left" style="position:absolute; left:740px; top:3087px; font:300 22px 'Bahnschrift'; line-height:1; color:#8FA3BF">5 min ago</span>
+
+  <!-- ================= OUTPUT (SMALL) ================= -->
+  <!-- a small panel (480×480, a quarter of a full one): the audio output, its volume on an arc (the % in the centre), − and + either side of the
+       arc's opening and mute in it (np.lua's VolDown / VolUp / Mute) -->
+  <div class="panel pink" style="left:50px; width:480px; top:3180px; height:480px"></div>
+  <div class="abs pink" style="left:100px; top:3220px"><span class="tag" data-lc="label">OUTPUT</span></div>
+  <span data-lc="text" data-sensor="NP_DEVICE" data-align="left" data-lines="1" class="abs"
+        style="left:100px; top:3275px; width:380px; font:300 26px 'Bahnschrift'; line-height:1; color:#8FA3BF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Speakers (Realtek(R) Audio)</span>
+  <!-- volume -->
+  <div data-lc="arc" data-sensor="NP_VOLPCT" data-max="100" data-start="226.8" data-sweep="270" data-thickness="20" data-round="" data-on="#FF4FA3" data-gradient="#FFB547" data-off="#26102A" data-sample="45" class="abs" style="left:160px; top:3340px; width:260px; height:260px"></div>
+  <div class="abs" style="left:160px; top:3434px; width:260px; display:flex; justify-content:center">
+    <span data-lc="text" data-sensor="NP_VOL" style="font:200 72px 'Bahnschrift'; line-height:1; color:#F4F8FF">45%</span>
+  </div>
+  <!-- volume down (left) -->
+  <div class="abs" style="left:102px; top:3547px; width:76px; height:76px; border-radius:50%; box-sizing:border-box; background:#0C1424; border:2px solid #1A2840"></div>
+  <div class="abs" style="left:102px; top:3569px; width:76px; display:flex; justify-content:center">
+    <span style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:32px; color:#E8F1FF">&#xE738;</span>
+  </div>
+  <div data-lc="button" data-action="VolDown" class="abs" style="left:90px; top:3535px; width:100px; height:100px"></div>
+  <!-- volume up (right) -->
+  <div class="abs" style="left:402px; top:3547px; width:76px; height:76px; border-radius:50%; box-sizing:border-box; background:#0C1424; border:2px solid #1A2840"></div>
+  <div class="abs" style="left:402px; top:3569px; width:76px; display:flex; justify-content:center">
+    <span style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:32px; color:#E8F1FF">&#xE710;</span>
+  </div>
+  <div data-lc="button" data-action="VolUp" class="abs" style="left:390px; top:3535px; width:100px; height:100px"></div>
+  <!-- mute, in the arc's opening -->
+  <div class="abs" style="left:258px; top:3563px; width:64px; height:64px; border-radius:50%; box-sizing:border-box; background:#0C1424; border:2px solid #1A2840"></div>
+  <div class="abs" style="left:258px; top:3579px; width:64px; display:flex; justify-content:center">
+    <span data-lc="text" data-sensor="NP_VOLICON" style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:32px; color:#FF4FA3">&#xE767;</span>
+  </div>
+  <div data-lc="button" data-action="Mute" class="abs" style="left:246px; top:3551px; width:88px; height:88px"></div>
+
+  <!-- ================= WEATHER (SMALL) ================= -->
+  <!-- a small panel (480×480, a quarter of a full one): now (icon, temperature, condition) and today's high, low and chance of rain (WX_*) -->
+  <div class="panel cyan" style="left:570px; width:480px; top:3180px; height:480px"></div>
+  <div class="abs cyan" style="left:620px; top:3220px"><span class="tag" data-lc="label">WEATHER</span></div>
+  <div class="abs" style="left:800px; top:3226px; width:200px; display:flex; justify-content:flex-end">
+    <span data-lc="text" data-sensor="WX_PLACE" data-align="right" style="font:300 26px 'Bahnschrift'; color:#8FA3BF; line-height:1">London</span>
+  </div>
+  <div data-lc="icon" data-sensor="WX_ICON" data-sample="51" class="abs" style="left:605px; top:3280px; width:165px; height:165px"></div>
+  <span data-lc="text" data-sensor="WX_TEMP" data-align="right" class="abs"
+        style="left:775px; top:3298px; width:150px; text-align:right; font:200 125px 'Bahnschrift'; line-height:1; color:#F4F8FF">18</span>
+  <span class="abs" data-lc="text" data-sensor="WX_TEMP_UNIT" data-align="left" style="left:932px; top:3304px; font:200 56px 'Bahnschrift'; line-height:1; color:#8FA3BF">°C</span>
+  <div class="abs" style="left:620px; top:3465px; width:380px; display:flex; justify-content:center">
+    <span data-lc="text" data-sensor="WX_COND" data-align="center" data-lines="1" style="font:400 32px 'Bahnschrift'; line-height:1; color:#3DE0FF">Light drizzle</span>
+  </div>
+  <div class="abs" style="left:620px; top:3515px; width:380px; height:2px; background:#1A2840"></div>
+  <div class="abs" style="left:620px; top:3535px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">High</div>
+  <div class="abs" style="left:620px; top:3565px; display:flex; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_HIGH" data-align="left" style="font:400 40px 'Bahnschrift'; line-height:1; color:#F4F8FF">21</span><span style="font:300 26px 'Bahnschrift'; line-height:1; color:#8FA3BF; margin-left:2px">°</span>
+  </div>
+  <div class="abs" style="left:755px; top:3535px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Low</div>
+  <div class="abs" style="left:755px; top:3565px; display:flex; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_LOW" data-align="left" style="font:400 40px 'Bahnschrift'; line-height:1; color:#F4F8FF">15</span><span style="font:300 26px 'Bahnschrift'; line-height:1; color:#8FA3BF; margin-left:2px">°</span>
+  </div>
+  <div class="abs" style="left:890px; top:3535px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Rain</div>
+  <div class="abs" style="left:890px; top:3565px; display:flex; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_POP" data-align="left" style="font:400 40px 'Bahnschrift'; line-height:1; color:#3DE0FF">88</span><span style="font:300 26px 'Bahnschrift'; line-height:1; color:#8FA3BF; margin-left:2px">%</span>
+  </div>
 </div>
 <script src="../wx-icons.js"></script>
 <script src="../lc-live.js"></script>

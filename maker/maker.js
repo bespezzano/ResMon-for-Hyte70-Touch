@@ -723,7 +723,7 @@ function movePanel(from, to) {
   if (from < 0 || from === to || to < 0 || to >= S.page.panels.length) return;
   edit(() => {
     // the spacing stays where it was (each place keeps its gap and side by side); then the panels that moved
-    // into or out of a row are paired again where two half-width ones fit
+    // into or out of a row are paired again where two small ones fit
     const ps = S.page.panels, slots = ps.map(p => [p.gap, !!p.beside]);
     const [p] = ps.splice(from, 1);
     ps.splice(to, 0, p);
@@ -731,7 +731,48 @@ function movePanel(from, to) {
     tidyRows(ps, [p, ps[to + 1], ps[from]]);
   });
 }
-// ---------- rows: half-width panels side by side ----------
+// ---------- side to side: a small panel moves left or right in its row ----------
+// The page has two columns of small panels (x 50 and 570, 520 apart). The panel moves one column over, with
+// everything on it (and its drawer); a small panel already there swaps over to its old place. The row keeps its
+// spacing; its panels are put in order left to right (the first one starts the row, the next sit beside it).
+const COL = 520;
+function sideways(index, dir) {
+  const ps = S.page.panels, p = ps[index], b = boxOf(p);
+  const to = b.x + dir * COL;
+  if (b.w > COL || to < 50 || to + b.w > 1050) return false;
+  let s = index, e = index;                         // the row: p and the panels beside it
+  while (s > 0 && ps[s].beside) s--;
+  while (e + 1 < ps.length && ps[e + 1].beside) e++;
+  const row = ps.slice(s, e + 1);
+  const there = row.find(q => q !== p && (() => { const a = boxOf(q); return !(to >= a.x + a.w || a.x >= to + b.w); })());
+  if (there && boxOf(there).w > COL) return false;
+  return { ps, p, s, row, there };
+}
+function movePanelSide(index, dir) {
+  const m = sideways(index, dir);
+  if (!m) return;
+  edit(() => {
+    shiftPanelX(m.p, dir * COL);
+    if (m.there) shiftPanelX(m.there, -dir * COL);
+    const slots = m.row.map(q => [q.gap, !!q.beside]);
+    m.row.sort((a, c) => boxOf(a).x - boxOf(c).x).forEach((q, k) => { [q.gap, q.beside] = slots[k]; });
+    m.ps.splice(m.s, m.row.length, ...m.row);
+    tidyRows(m.ps);
+  });
+}
+// moves a panel (its box, everything on it, its drawer) dx px sideways
+function shiftPanelX(p, dx) {
+  const box = q => { const el = MK.toEl(q.html); MK.styleSet(el, 'left', `${Math.round((MK.px(MK.styleGet(el, 'left')) ?? 50) + dx)}px`); q.html = el.outerHTML; };
+  const blocks = list => list.forEach(b => {
+    const el = MK.toEl(b.html);
+    MK.styleSet(el, 'left', `${Math.round(leftOf(b, el) + dx)}px`);
+    b.html = el.outerHTML;
+  });
+  box(p); blocks(p.blocks);
+  if (p.drawer) { box(p.drawer); blocks(p.drawer.blocks); }
+}
+
+// ---------- rows: small panels side by side ----------
 // can panel i sit beside the one before it: nothing in that row covers its side
 function rowFree(ps, i) {
   if (i <= 0) return false;
@@ -1076,7 +1117,7 @@ function panelProps(id) {
       p.beside && index ? '' :
         field(index ? 'Gap above' : 'Top', num(Math.round(p.gap), '', v => v !== null && edit(() => { p.gap = v; }, key('g')))),
     ),
-    // half-width panels: side by side with the one before, in the same row
+    // small panels: side by side with the one before, in the same row
     index && (p.beside || (boxOf(p).w < 1000 && rowFree(S.page.panels, index))) ? h('label', { className: 'check' },
       h('input', { type: 'checkbox', checked: !!p.beside,
         onchange: e => edit(() => { p.beside = e.target.checked; p.gap = p.beside ? 0 : 40; }) }),
@@ -1084,6 +1125,9 @@ function panelProps(id) {
     h('div', { className: 'row' },
       h('button', { onclick: () => movePanel(index, index - 1), disabled: index === 0 }, 'Move up'),
       h('button', { onclick: () => movePanel(index, index + 1), disabled: index === S.page.panels.length - 1 }, 'Move down'),
+      ...(boxOf(p).w <= COL && !findPanel(id).drawerOf ? [
+        h('button', { onclick: () => movePanelSide(index, -1), disabled: !sideways(index, -1) }, 'Move left'),
+        h('button', { onclick: () => movePanelSide(index, 1), disabled: !sideways(index, 1) }, 'Move right')] : []),
       h('button', { onclick: () => dupPanel(index) }, 'Duplicate'),
       h('button', { className: 'danger', onclick: () => delPanel(index) }, 'Delete'),
     ),
@@ -1506,7 +1550,7 @@ function openLibrary() {
   }
   $('#library').showModal();
 }
-// a panel box's left and width (half-width panels set their own; .panel's are 50 and 1000)
+// a panel box's left and width (small panels set their own; .panel's are 50 and 1000)
 function boxOf(p) {
   const el = MK.toEl(p.html);
   return { x: MK.px(MK.styleGet(el, 'left')) ?? 50, w: MK.px(MK.styleGet(el, 'width')) ?? 1000 };
@@ -1524,7 +1568,7 @@ function addFromLibrary(src, panel) {
     np.gap = S.page.panels.length ? 40 : 60;
     np.beside = false;
     S.page.panels.splice(at, 0, np);
-    // a half-width panel next to a row that leaves its side free goes beside it
+    // a small panel next to a row that leaves its side free goes beside it
     tidyRows(S.page.panels, [np]);
   });
   select({ t: 'panel', id: np.id });

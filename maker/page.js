@@ -114,7 +114,7 @@ const MK = {};
       .map(it => ({ it, top: geo[it.k].top, height: px(styleGet(it.el, 'height')) ?? geo[it.k].ch, out: geo[it.k].h,
                     left: geo[it.k].left, w: geo[it.k].w }))
       .sort((a, b) => a.top - b.top || a.left - b.left);
-    // rows: half-width panels side by side (overlapping in height) share one; the line between two rows is the
+    // rows: small panels side by side (overlapping in height) share one; the line between two rows is the
     // middle of their gap, and within a row a piece goes to the panel it starts in from left to right
     const rows = [];
     panels.forEach((p, i) => {

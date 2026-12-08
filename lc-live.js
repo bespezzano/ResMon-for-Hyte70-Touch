@@ -324,7 +324,7 @@
   // the first panel's gap stays put: headers, the music cover, the first panel itself.
   const TALL = num(QS.get('tall'), 0);
   if (TALL > SH) {
-    // rows of panels: half-width panels side by side make one row (drawers open over the panels, so they don't count)
+    // rows of panels: small panels side by side make one row (drawers open over the panels, so they don't count)
     const rows = [];
     [...stage.querySelectorAll('.panel')].filter(p => !p.closest('[data-show="expand"]'))
       .map(p => [p.offsetTop, p.offsetTop + p.offsetHeight]).sort((a, b) => a[0] - b[0])
