@@ -435,8 +435,8 @@ It opens `http://127.0.0.1:8765/maker/`, served only to this PC. Stop it with Ct
   quarter of that (480×480), and two sit side by side in a row (x 50 and 570); a *medium* panel would be two small
   ones side by side. A small panel's **Beside** box puts it in the row of the panel before it, and **Move left** /
   **Move right** move it to the other side of its row, swapping with the small panel already there.
-- **+ New panel** adds an empty frame below the selected panel. **Copy from a page…** copies a ready-made panel from
-  any of your pages, with the styles it needs. Where the page you're editing styles a class differently, the copy's
+- **+ New panel** adds an empty frame below the selected panel. **Load panel design** copies a ready-made panel (one you saved, or one from
+  any of your pages) with the styles it needs. Where the page you're editing styles a class differently, the copy's
   class gets renamed (`stat` → `stat-weather`), so neither look changes.
 - **The Add toolbar** (next to Pages) has ready-made items, with styles taken from the pages:
   - **CPU**, **GPU**, **Memory**, **Network**: the name (a "CPU" title with the processor's model beside it),

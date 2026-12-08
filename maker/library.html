@@ -7,7 +7,7 @@
 <style>
   html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#04060B; cursor:none;
                user-select:none; -webkit-user-select:none; touch-action:none; }
-  #stage { position:absolute; left:0; top:0; width:1100px; height:3840px; overflow:hidden;
+  #stage { position:absolute; left:0; top:0; width:1100px; height:6840px; overflow:hidden;
            font-family:'Bahnschrift', 'Segoe UI', sans-serif; color:#E8F1FF;
            background:
              radial-gradient(900px 700px at 50% 1150px, #0E2A4A55, transparent 70%),
@@ -22,7 +22,7 @@
            border:2px solid #1A2840; box-shadow:0 20px 60px #0008, inset 0 1px 0 #ffffff10; }
   .panel::before { content:''; position:absolute; left:40px; right:40px; top:-2px; height:3px; border-radius:3px;
                    background:linear-gradient(90deg,transparent,var(--acc),transparent); }
-  .cyan { --acc:#3DE0FF; } .pink { --acc:#FF4FA3; } .amber { --acc:#FFB547; } .green { --acc:#5BFFB0; } .coral { --acc:#FF8A65; }
+  .cyan { --acc:#3DE0FF; } .pink { --acc:#FF4FA3; } .amber { --acc:#FFB547; } .green { --acc:#5BFFB0; } .coral { --acc:#FF8A65; } .violet { --acc:#B06CFF; }
 
   .tag  { font:600 34px 'Bahnschrift'; letter-spacing:8px; color:var(--acc); }
   .model{ font:300 34px 'Bahnschrift'; color:#8FA3BF; }
@@ -38,12 +38,13 @@
 </style>
 </head>
 <body>
-<div id="stage" data-width="1100" data-height="3840">
+<div id="stage" data-width="1100" data-height="6840">
   <!-- ================= CPU (SMALL) ================= -->
   <!-- CPU | GPU: two small panels side by side -->
   <!-- a small panel (480×480, a quarter of a full one): left and width override .panel's, so two sit side by side -->
   <div class="panel cyan" style="left:50px; width:480px; top:60px; height:480px"></div>
-  <div class="abs cyan" style="left:100px; top:100px"><span class="tag" data-lc="label">CPU</span></div>
+  <!-- the CPU name at the top (narrowed to fit), the title at the bottom left -->
+  <span data-lc="text" data-sensor="CPUMODEL" data-align="left" class="abs" style="left:100px; top:90px; font:300 34px 'Bahnschrift'; line-height:1; color:#8FA3BF">AMD Ryzen 7 7800X3D</span>
   <!-- temperature gauge (outer) + load gauge (inner) -->
   <div data-lc="arc" data-sensor="CPUTEMP" data-max="100" data-start="226.8" data-sweep="270" data-thickness="22" data-round="" data-on="#3DE0FF" data-gradient="#FF4FA3" data-off="#12203A" data-warn="88" data-warn-color="#FF3B3B" data-sample="66" class="abs" style="left:125px; top:155px; width:330px; height:330px"></div>
   <div data-lc="arc" data-sensor="CPULOAD" data-start="226.8" data-sweep="270" data-thickness="9" data-round="" data-on="#5BFFB0" data-off="#0F1C2C" data-sample="32" class="abs" style="left:169px; top:199px; width:242px; height:242px"></div>
@@ -56,29 +57,30 @@
     <span class="cap" style="font-size:22px; color:#5BFFB0">Load</span>
     <span><span data-lc="text" data-sensor="CPULOAD" style="font:400 44px 'Bahnschrift'; line-height:1; color:#5BFFB0">32</span><span class="unit" style="font-size:26px"> %</span></span>
   </div>
+  <div class="abs cyan" style="left:80px; top:485px"><span class="tag" data-lc="label">CPU</span></div>
 
   <!-- ================= MUSIC (SMALL) ================= -->
   <!-- a small panel (480×480, a quarter of a full one): the album art fills it, with the track and the controls over its faded bottom (NP_*).
        The art is a live picture, drawn over the panel's static art, so everything on top of it is live (labels,
        text, the progress bar); the circles behind the buttons sit where the art has faded out. -->
-  <div class="panel cyan" style="left:570px; width:480px; top:60px; height:480px"></div>
+  <div class="panel violet" style="left:570px; width:480px; top:60px; height:480px"></div>
   <div data-lc="image" data-sensor="NP_ART" class="abs" style="left:586px; top:76px; width:448px; height:448px">
     <!-- preview only: a stand-in cover with the fades the real one gets (the skin draws the live art here) -->
     <div style="width:100%; height:100%; background:radial-gradient(circle at 30% 30%, #FF4FA3 0, #7A3BFF 38%, #13204A 75%); -webkit-mask-image:linear-gradient(to bottom, #0008 0, #000 16%, #000 50%, transparent 83.6%); mask-image:linear-gradient(to bottom, #0008 0, #000 16%, #000 50%, transparent 83.6%)"></div>
   </div>
-  <div class="abs cyan" style="left:620px; top:100px"><span class="tag" data-lc="label">MUSIC</span></div>
+  <div class="abs violet" style="left:620px; top:100px"><span class="tag" data-lc="label">MUSIC</span></div>
   <span data-lc="text" data-sensor="NP_TITLE" data-align="left" data-lines="1" class="abs"
         style="left:620px; top:318px; width:380px; font:500 40px 'Bahnschrift'; line-height:1; color:#F4F8FF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Midnight City</span>
   <span data-lc="text" data-sensor="NP_ARTIST" data-align="left" data-lines="1" class="abs"
-        style="left:620px; top:366px; width:380px; font:400 28px 'Bahnschrift'; line-height:1; color:#3DE0FF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">M83</span>
-  <div data-lc="bar" data-sensor="NP_PROGRESS" data-max="100" data-on="#3DE0FF" data-gradient="#FF4FA3" data-off="#1A2840" data-radius="3"
+        style="left:620px; top:366px; width:380px; font:400 28px 'Bahnschrift'; line-height:1; color:#B06CFF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">M83</span>
+  <div data-lc="bar" data-sensor="NP_PROGRESS" data-max="100" data-on="#B06CFF" data-gradient="#FF4FA3" data-off="#1A2840" data-radius="3"
        data-sample="38" class="abs" style="left:620px; top:412px; width:380px; height:6px"></div>
   <!-- controls: previous, play/pause, next -->
   <div class="abs" style="left:646px; top:444px; width:68px; height:68px; border-radius:50%; box-sizing:border-box; background:#0C1424; border:2px solid #1A2840"></div>
   <div class="abs" style="left:646px; top:463px; width:68px; display:flex; justify-content:center">
     <span style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:30px; color:#E8F1FF">&#xE892;</span>
   </div>
-  <div class="abs" style="left:764px; top:432px; width:92px; height:92px; border-radius:50%; box-sizing:border-box; background:linear-gradient(135deg,#3DE0FF,#5BA8FF)"></div>
+  <div class="abs" style="left:764px; top:432px; width:92px; height:92px; border-radius:50%; box-sizing:border-box; background:linear-gradient(135deg,#B06CFF,#7A5CFF)"></div>
   <div class="abs" style="left:764px; top:457px; width:92px; display:flex; justify-content:center">
     <span data-lc="text" data-sensor="NP_PLAYICON" style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:42px; color:#04060B">&#xE769;</span>
   </div>
@@ -93,7 +95,8 @@
   <!-- ================= GPU (SMALL) ================= -->
   <!-- a small panel (480×480, a quarter of a full one): left and width override .panel's, so two sit side by side -->
   <div class="panel pink" style="left:570px; width:480px; top:580px; height:480px"></div>
-  <div class="abs pink" style="left:620px; top:620px"><span class="tag" data-lc="label">GPU</span></div>
+  <!-- the GPU name at the top (narrowed to fit), the title at the bottom left -->
+  <span data-lc="text" data-sensor="GPUMODEL" data-align="left" class="abs" style="left:620px; top:610px; font:300 34px 'Bahnschrift'; line-height:1; color:#8FA3BF; transform:scale(0.75, 1); transform-origin:left top">NVIDIA GeForce RTX 4080 SUPER</span>
   <!-- temperature gauge (outer) + load gauge (inner) -->
   <div data-lc="arc" data-sensor="GPUTEMP" data-max="100" data-start="226.8" data-sweep="270" data-thickness="22" data-round="" data-on="#FF4FA3" data-gradient="#FFB547" data-off="#2A1230" data-warn="83" data-warn-color="#FF3B3B" data-sample="62" class="abs" style="left:645px; top:675px; width:330px; height:330px"></div>
   <div data-lc="arc" data-sensor="GPULOAD" data-start="226.8" data-sweep="270" data-thickness="9" data-round="" data-on="#5BFFB0" data-off="#1C1426" data-sample="99" class="abs" style="left:689px; top:719px; width:242px; height:242px"></div>
@@ -106,6 +109,7 @@
     <span class="cap" style="font-size:22px; color:#5BFFB0">Load</span>
     <span><span data-lc="text" data-sensor="GPULOAD" style="font:400 44px 'Bahnschrift'; line-height:1; color:#5BFFB0">99</span><span class="unit" style="font-size:26px"> %</span></span>
   </div>
+  <div class="abs pink" style="left:600px; top:1005px"><span class="tag" data-lc="label">GPU</span></div>
 
   <!-- ================= MEMORY (SMALL) ================= -->
   <!-- a small panel (480×480, a quarter of a full one): left and width override .panel's, so two sit side by side -->
@@ -234,6 +238,245 @@
   <div class="abs" style="left:890px; top:3565px; display:flex; align-items:flex-start">
     <span data-lc="text" data-sensor="WX_POP" data-align="left" style="font:400 40px 'Bahnschrift'; line-height:1; color:#3DE0FF">88</span><span style="font:300 26px 'Bahnschrift'; line-height:1; color:#8FA3BF; margin-left:2px">%</span>
   </div>
+
+  <!-- ================= CLOCK (MEDIUM) ================= -->
+  <!-- a medium panel (1000×480, two small ones side by side) -->
+  <div class="panel amber" style="top:3700px; height:400px"></div>
+  <div class="abs" style="left:50px; top:3790px; width:580px; display:flex; justify-content:center">
+    <span data-lc="text" data-sensor="TIME" data-sub="h:m" style="font:300 220px 'Impact'; line-height:1; color:#F4F8FF; transform:scale(1, 1.25); transform-origin:center">18:05</span>
+  </div>
+  <span data-lc="text" data-sensor="DAY" data-sub="Day_full" data-align="left" class="abs" style="left:640px; top:3812px; font:300 54px 'Arial Black'; color:#FFB547; line-height:1">Wednesday</span>
+  <div class="abs" style="left:640px; top:3898px; display:flex; gap:12px; font:300 44px 'Bahnschrift'; color:#E8F1FF; line-height:1">
+    <span data-lc="text" data-sensor="DATE" data-sub="D_num" data-align="right">25</span>
+    <span data-lc="text" data-sensor="DATE" data-sub="M_full" data-align="left">November</span>
+  </div>
+  <span data-lc="text" data-sensor="DATE" data-sub="Y" data-align="left" class="abs" style="left:640px; top:3956px; font:300 36px 'Bahnschrift'; color:#8FA3BF; line-height:1">2026</span>
+  <!-- ================= WEATHER (MEDIUM) ================= -->
+  <!-- a medium panel (1000×480, two small ones side by side) -->
+  <!-- now (icon, temperature, condition, high, low, rain) and the next five days (WX_*) -->
+  <div class="panel cyan" style="top:4140px; height:480px"></div>
+  <div class="abs cyan" style="left:100px; top:4180px; display:flex; align-items:baseline; gap:22px">
+    <span class="tag" data-lc="label">WEATHER</span>
+    <span data-lc="text" data-sensor="WX_PLACE" data-align="left" style="font:300 26px 'Bahnschrift'; color:#8FA3BF; line-height:1">London</span>
+  </div>
+  <div data-lc="icon" data-sensor="WX_ICON" data-sample="51" class="abs" style="left:85px; top:4245px; width:190px; height:190px"></div>
+  <span data-lc="text" data-sensor="WX_TEMP" data-align="right" class="abs"
+        style="left:270px; top:4268px; width:160px; text-align:right; font:200 135px 'Bahnschrift'; line-height:1; color:#F4F8FF">18</span>
+  <span class="abs" data-lc="text" data-sensor="WX_TEMP_UNIT" data-align="left" style="left:436px; top:4274px; font:200 56px 'Bahnschrift'; line-height:1; color:#8FA3BF">°C</span>
+  <div class="abs" style="left:100px; top:4445px; width:380px; display:flex; justify-content:center">
+    <span data-lc="text" data-sensor="WX_COND" data-align="center" data-lines="1" style="font:400 32px 'Bahnschrift'; line-height:1; color:#3DE0FF">Light drizzle</span>
+  </div>
+  <div class="abs" style="left:100px; top:4500px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">High</div>
+  <div class="abs" style="left:100px; top:4530px; display:flex; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_HIGH" data-align="left" style="font:400 40px 'Bahnschrift'; line-height:1; color:#F4F8FF">21</span><span style="font:300 26px 'Bahnschrift'; line-height:1; color:#8FA3BF; margin-left:2px">°</span>
+  </div>
+  <div class="abs" style="left:235px; top:4500px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Low</div>
+  <div class="abs" style="left:235px; top:4530px; display:flex; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_LOW" data-align="left" style="font:400 40px 'Bahnschrift'; line-height:1; color:#F4F8FF">15</span><span style="font:300 26px 'Bahnschrift'; line-height:1; color:#8FA3BF; margin-left:2px">°</span>
+  </div>
+  <div class="abs" style="left:370px; top:4500px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Rain</div>
+  <div class="abs" style="left:370px; top:4530px; display:flex; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_POP" data-align="left" style="font:400 40px 'Bahnschrift'; line-height:1; color:#3DE0FF">88</span><span style="font:300 26px 'Bahnschrift'; line-height:1; color:#8FA3BF; margin-left:2px">%</span>
+  </div>
+  <div class="abs" style="left:524px; top:4180px; width:2px; height:400px; background:#1A2840"></div>
+  <div class="abs" style="left:570px; top:4192px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Next days</div>
+  <span data-lc="text" data-sensor="WX_D1_DAY" data-align="left" class="abs" style="left:570px; top:4257px; font:400 34px 'Bahnschrift'; line-height:1; color:#E8F1FF">Thu</span>
+  <div data-lc="icon" data-sensor="WX_D1_ICON" data-sample="53" class="abs" style="left:660px; top:4245px; width:58px; height:58px"></div>
+  <div class="abs" style="left:730px; top:4259px; width:100px; display:flex; justify-content:flex-end; align-items:baseline">
+    <span data-lc="text" data-sensor="WX_D1_POP" data-align="right" style="font:400 30px 'Bahnschrift'; line-height:1; color:#3DE0FF">47</span><span style="font:300 22px 'Bahnschrift'; color:#8FA3BF">%</span>
+  </div>
+  <div class="abs" style="left:850px; top:4255px; width:60px; display:flex; justify-content:flex-end; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_D1_HIGH" data-align="right" style="font:400 36px 'Bahnschrift'; line-height:1; color:#F4F8FF">21</span><span style="font:300 22px 'Bahnschrift'; color:#8FA3BF">°</span>
+  </div>
+  <div class="abs" style="left:930px; top:4255px; width:60px; display:flex; justify-content:flex-end; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_D1_LOW" data-align="right" style="font:400 36px 'Bahnschrift'; line-height:1; color:#8FA3BF">12</span><span style="font:300 22px 'Bahnschrift'; color:#6B7F9C">°</span>
+  </div>
+  <span data-lc="text" data-sensor="WX_D2_DAY" data-align="left" class="abs" style="left:570px; top:4327px; font:400 34px 'Bahnschrift'; line-height:1; color:#E8F1FF">Fri</span>
+  <div data-lc="icon" data-sensor="WX_D2_ICON" data-sample="3" class="abs" style="left:660px; top:4315px; width:58px; height:58px"></div>
+  <div class="abs" style="left:730px; top:4329px; width:100px; display:flex; justify-content:flex-end; align-items:baseline">
+    <span data-lc="text" data-sensor="WX_D2_POP" data-align="right" style="font:400 30px 'Bahnschrift'; line-height:1; color:#3DE0FF">10</span><span style="font:300 22px 'Bahnschrift'; color:#8FA3BF">%</span>
+  </div>
+  <div class="abs" style="left:850px; top:4325px; width:60px; display:flex; justify-content:flex-end; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_D2_HIGH" data-align="right" style="font:400 36px 'Bahnschrift'; line-height:1; color:#F4F8FF">23</span><span style="font:300 22px 'Bahnschrift'; color:#8FA3BF">°</span>
+  </div>
+  <div class="abs" style="left:930px; top:4325px; width:60px; display:flex; justify-content:flex-end; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_D2_LOW" data-align="right" style="font:400 36px 'Bahnschrift'; line-height:1; color:#8FA3BF">13</span><span style="font:300 22px 'Bahnschrift'; color:#6B7F9C">°</span>
+  </div>
+  <span data-lc="text" data-sensor="WX_D3_DAY" data-align="left" class="abs" style="left:570px; top:4397px; font:400 34px 'Bahnschrift'; line-height:1; color:#E8F1FF">Sat</span>
+  <div data-lc="icon" data-sensor="WX_D3_ICON" data-sample="61" class="abs" style="left:660px; top:4385px; width:58px; height:58px"></div>
+  <div class="abs" style="left:730px; top:4399px; width:100px; display:flex; justify-content:flex-end; align-items:baseline">
+    <span data-lc="text" data-sensor="WX_D3_POP" data-align="right" style="font:400 30px 'Bahnschrift'; line-height:1; color:#3DE0FF">80</span><span style="font:300 22px 'Bahnschrift'; color:#8FA3BF">%</span>
+  </div>
+  <div class="abs" style="left:850px; top:4395px; width:60px; display:flex; justify-content:flex-end; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_D3_HIGH" data-align="right" style="font:400 36px 'Bahnschrift'; line-height:1; color:#F4F8FF">17</span><span style="font:300 22px 'Bahnschrift'; color:#8FA3BF">°</span>
+  </div>
+  <div class="abs" style="left:930px; top:4395px; width:60px; display:flex; justify-content:flex-end; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_D3_LOW" data-align="right" style="font:400 36px 'Bahnschrift'; line-height:1; color:#8FA3BF">11</span><span style="font:300 22px 'Bahnschrift'; color:#6B7F9C">°</span>
+  </div>
+  <span data-lc="text" data-sensor="WX_D4_DAY" data-align="left" class="abs" style="left:570px; top:4467px; font:400 34px 'Bahnschrift'; line-height:1; color:#E8F1FF">Sun</span>
+  <div data-lc="icon" data-sensor="WX_D4_ICON" data-sample="2" class="abs" style="left:660px; top:4455px; width:58px; height:58px"></div>
+  <div class="abs" style="left:730px; top:4469px; width:100px; display:flex; justify-content:flex-end; align-items:baseline">
+    <span data-lc="text" data-sensor="WX_D4_POP" data-align="right" style="font:400 30px 'Bahnschrift'; line-height:1; color:#3DE0FF">5</span><span style="font:300 22px 'Bahnschrift'; color:#8FA3BF">%</span>
+  </div>
+  <div class="abs" style="left:850px; top:4465px; width:60px; display:flex; justify-content:flex-end; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_D4_HIGH" data-align="right" style="font:400 36px 'Bahnschrift'; line-height:1; color:#F4F8FF">20</span><span style="font:300 22px 'Bahnschrift'; color:#8FA3BF">°</span>
+  </div>
+  <div class="abs" style="left:930px; top:4465px; width:60px; display:flex; justify-content:flex-end; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_D4_LOW" data-align="right" style="font:400 36px 'Bahnschrift'; line-height:1; color:#8FA3BF">10</span><span style="font:300 22px 'Bahnschrift'; color:#6B7F9C">°</span>
+  </div>
+  <span data-lc="text" data-sensor="WX_D5_DAY" data-align="left" class="abs" style="left:570px; top:4537px; font:400 34px 'Bahnschrift'; line-height:1; color:#E8F1FF">Mon</span>
+  <div data-lc="icon" data-sensor="WX_D5_ICON" data-sample="1" class="abs" style="left:660px; top:4525px; width:58px; height:58px"></div>
+  <div class="abs" style="left:730px; top:4539px; width:100px; display:flex; justify-content:flex-end; align-items:baseline">
+    <span data-lc="text" data-sensor="WX_D5_POP" data-align="right" style="font:400 30px 'Bahnschrift'; line-height:1; color:#3DE0FF">0</span><span style="font:300 22px 'Bahnschrift'; color:#8FA3BF">%</span>
+  </div>
+  <div class="abs" style="left:850px; top:4535px; width:60px; display:flex; justify-content:flex-end; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_D5_HIGH" data-align="right" style="font:400 36px 'Bahnschrift'; line-height:1; color:#F4F8FF">22</span><span style="font:300 22px 'Bahnschrift'; color:#8FA3BF">°</span>
+  </div>
+  <div class="abs" style="left:930px; top:4535px; width:60px; display:flex; justify-content:flex-end; align-items:flex-start">
+    <span data-lc="text" data-sensor="WX_D5_LOW" data-align="right" style="font:400 36px 'Bahnschrift'; line-height:1; color:#8FA3BF">12</span><span style="font:300 22px 'Bahnschrift'; color:#6B7F9C">°</span>
+  </div>
+  <!-- ================= CPU (MEDIUM) ================= -->
+  <!-- a medium panel (1000×480, two small ones side by side) -->
+  <div class="panel cyan" style="top:4660px; height:480px"></div>
+  <div class="abs cyan" style="left:100px; top:4700px; display:flex; align-items:baseline; gap:26px">
+    <span class="tag" data-lc="label">CPU</span>
+    <span class="model" data-lc="text" data-sensor="CPUMODEL" data-align="left" style="font-size:28px">AMD Ryzen 7 7800X3D</span>
+  </div>
+  <!-- temperature gauge (outer) + load gauge (inner) -->
+  <div data-lc="arc" data-sensor="CPUTEMP" data-max="100" data-start="226.8" data-sweep="270" data-thickness="24" data-round="" data-on="#3DE0FF" data-gradient="#FF4FA3" data-off="#12203A" data-warn="88" data-warn-color="#FF3B3B" data-sample="66" class="abs" style="left:110px; top:4765px; width:340px; height:340px"></div>
+  <div data-lc="arc" data-sensor="CPULOAD" data-start="226.8" data-sweep="270" data-thickness="10" data-round="" data-on="#5BFFB0" data-off="#0F1C2C" data-sample="32" class="abs" style="left:156px; top:4811px; width:248px; height:248px"></div>
+  <div class="abs" style="left:110px; top:4875px; width:340px; display:flex; justify-content:center; align-items:flex-start">
+    <span class="big" data-lc="text" data-sensor="CPUTEMP" data-warn="88" data-warn-color="#FF3B3B" style="font-size:104px; color:#F4F8FF">66</span>
+    <span class="unit" data-lc="text" data-sensor="TEMP_UNIT" data-align="left" style="font-size:30px; margin-top:10px">°C</span>
+  </div>
+  <div class="abs cap" style="left:110px; top:4990px; width:340px; text-align:center; font-size:16px; letter-spacing:2px">Temperature</div>
+  <div class="abs cap" style="left:110px; top:5070px; width:340px; text-align:center; font-size:19px; letter-spacing:3px; color:#5BFFB0">Load</div>
+  <div class="abs" style="left:500px; top:4760px; width:2px; height:340px; background:#1A2840"></div>
+  <div class="abs" style="left:530px; top:4770px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Load</div>
+  <div class="abs" style="left:530px; top:4802px; width:150px; display:flex; align-items:baseline; gap:6px">
+    <span data-lc="text" data-sensor="CPULOAD" data-align="left" style="font:400 52px 'Bahnschrift'; line-height:1; color:#5BFFB0">32</span><span style="font:300 24px 'Bahnschrift'; color:#6B7F9C">%</span>
+  </div>
+  <div class="abs" style="left:690px; top:4770px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Power</div>
+  <div class="abs" style="left:690px; top:4802px; width:150px; display:flex; align-items:baseline; gap:6px">
+    <span data-lc="text" data-sensor="CPUPWR" data-align="left" style="font:400 52px 'Bahnschrift'; line-height:1; color:#F4F8FF">52</span><span style="font:300 24px 'Bahnschrift'; color:#6B7F9C">W</span>
+  </div>
+  <div class="abs" style="left:850px; top:4770px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Clock</div>
+  <div class="abs" style="left:850px; top:4802px; width:150px; display:flex; align-items:baseline; gap:6px">
+    <span data-lc="text" data-sensor="CPUCLOCK_G" data-align="left" style="font:400 52px 'Bahnschrift'; line-height:1; color:#F4F8FF">5.05</span><span style="font:300 24px 'Bahnschrift'; color:#6B7F9C">GHz</span>
+  </div>
+  <div class="abs" style="left:530px; top:4900px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">AIO Pump</div>
+  <div class="abs" style="left:530px; top:4932px; width:150px; display:flex; align-items:baseline; gap:6px">
+    <span data-lc="text" data-sensor="HW:CPU2" data-align="left" style="font:400 52px 'Bahnschrift'; line-height:1; color:#3DE0FF">2400</span><span style="font:300 24px 'Bahnschrift'; color:#6B7F9C">RPM</span>
+  </div>
+  <div class="abs" style="left:530px; top:5004px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Load history</div>
+  <div data-lc="chart" data-sensor="CPULOAD" data-step="6" data-color="#3DE0FF" data-fill-color="#3DE0FF26" data-line-width="3" class="abs" style="left:530px; top:5040px; width:470px; height:60px; border-bottom:2px solid #1A2840"></div>
+  <!-- ================= GPU (MEDIUM) ================= -->
+  <!-- a medium panel (1000×480, two small ones side by side) -->
+  <div class="panel pink" style="top:5180px; height:480px"></div>
+  <div class="abs pink" style="left:100px; top:5220px; display:flex; align-items:baseline; gap:26px">
+    <span class="tag" data-lc="label">GPU</span>
+    <span class="model" data-lc="text" data-sensor="GPUMODEL" data-align="left" style="font-size:28px">NVIDIA GeForce RTX 4080</span>
+  </div>
+  <!-- temperature gauge (outer) + load gauge (inner) -->
+  <div data-lc="arc" data-sensor="GPUTEMP" data-max="100" data-start="226.8" data-sweep="270" data-thickness="24" data-round="" data-on="#FF4FA3" data-gradient="#FFB547" data-off="#2A1230" data-warn="83" data-warn-color="#FF3B3B" data-sample="62" class="abs" style="left:110px; top:5285px; width:340px; height:340px"></div>
+  <div data-lc="arc" data-sensor="GPULOAD" data-start="226.8" data-sweep="270" data-thickness="10" data-round="" data-on="#5BFFB0" data-off="#1C1426" data-sample="99" class="abs" style="left:156px; top:5331px; width:248px; height:248px"></div>
+  <div class="abs" style="left:110px; top:5395px; width:340px; display:flex; justify-content:center; align-items:flex-start">
+    <span class="big" data-lc="text" data-sensor="GPUTEMP" data-warn="83" data-warn-color="#FF3B3B" style="font-size:104px; color:#F4F8FF">62</span>
+    <span class="unit" data-lc="text" data-sensor="TEMP_UNIT" data-align="left" style="font-size:30px; margin-top:10px">°C</span>
+  </div>
+  <div class="abs cap" style="left:110px; top:5510px; width:340px; text-align:center; font-size:16px; letter-spacing:2px">Temperature</div>
+  <div class="abs cap" style="left:110px; top:5590px; width:340px; text-align:center; font-size:19px; letter-spacing:3px; color:#5BFFB0">Load</div>
+  <div class="abs" style="left:500px; top:5280px; width:2px; height:340px; background:#1A2840"></div>
+  <div class="abs" style="left:530px; top:5290px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Load</div>
+  <div class="abs" style="left:530px; top:5322px; width:150px; display:flex; align-items:baseline; gap:6px">
+    <span data-lc="text" data-sensor="GPULOAD" data-align="left" style="font:400 52px 'Bahnschrift'; line-height:1; color:#5BFFB0">99</span><span style="font:300 24px 'Bahnschrift'; color:#6B7F9C">%</span>
+  </div>
+  <div class="abs" style="left:690px; top:5290px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Power</div>
+  <div class="abs" style="left:690px; top:5322px; width:150px; display:flex; align-items:baseline; gap:6px">
+    <span data-lc="text" data-sensor="GPUPWR" data-align="left" style="font:400 52px 'Bahnschrift'; line-height:1; color:#F4F8FF">218</span><span style="font:300 24px 'Bahnschrift'; color:#6B7F9C">W</span>
+  </div>
+  <div class="abs" style="left:850px; top:5290px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Clock</div>
+  <div class="abs" style="left:850px; top:5322px; width:150px; display:flex; align-items:baseline; gap:6px">
+    <span data-lc="text" data-sensor="GPUCLOCK_G" data-align="left" style="font:400 52px 'Bahnschrift'; line-height:1; color:#F4F8FF">2.69</span><span style="font:300 24px 'Bahnschrift'; color:#6B7F9C">GHz</span>
+  </div>
+  <div class="abs" style="left:530px; top:5420px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Hot spot</div>
+  <div class="abs" style="left:530px; top:5452px; width:150px; display:flex; align-items:baseline; gap:6px">
+    <span data-lc="text" data-sensor="GPUHOTSPOT" data-align="left" style="font:400 52px 'Bahnschrift'; line-height:1; color:#FFB547">72</span><span style="font:300 28px 'Bahnschrift'; color:#6B7F9C; align-self:flex-start; margin-top:4px">°</span>
+  </div>
+  <div class="abs" style="left:690px; top:5420px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">VRAM</div>
+  <div class="abs" style="left:690px; top:5452px; width:150px; display:flex; align-items:baseline; gap:6px">
+    <span data-lc="text" data-sensor="GPUMEMTEMP" data-align="left" style="font:400 52px 'Bahnschrift'; line-height:1; color:#FFB547">58</span><span style="font:300 28px 'Bahnschrift'; color:#6B7F9C; align-self:flex-start; margin-top:4px">°</span>
+  </div>
+  <div class="abs" style="left:850px; top:5420px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Fan</div>
+  <div class="abs" style="left:850px; top:5452px; width:150px; display:flex; align-items:baseline; gap:6px">
+    <span data-lc="text" data-sensor="GPUFAN" data-align="left" style="font:400 52px 'Bahnschrift'; line-height:1; color:#3DE0FF">1140</span><span style="font:300 24px 'Bahnschrift'; color:#6B7F9C">RPM</span>
+  </div>
+  <div class="abs" style="left:530px; top:5524px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Load history</div>
+  <div data-lc="chart" data-sensor="GPULOAD" data-step="6" data-color="#FF4FA3" data-fill-color="#FF4FA326" data-line-width="3" class="abs" style="left:530px; top:5560px; width:470px; height:60px; border-bottom:2px solid #1A2840"></div>
+  <!-- ================= MUSIC (MEDIUM) ================= -->
+  <!-- a medium panel (1000×480, two small ones side by side) -->
+  <!-- the album art on the left (a live picture, drawn over the panel), the track, its progress and the controls on the right (NP_*) -->
+  <div class="panel cyan" style="top:5700px; height:480px"></div>
+  <div data-lc="image" data-sensor="NP_ART" class="abs" style="left:66px; top:5716px; width:448px; height:448px">
+    <!-- preview only: a stand-in cover with the fades the real one gets (the skin draws the live art here) -->
+    <div style="width:100%; height:100%; background:radial-gradient(circle at 30% 30%, #FF4FA3 0, #7A3BFF 38%, #13204A 75%); -webkit-mask-image:linear-gradient(to bottom, #0008 0, #000 16%, #000 50%, transparent 83.6%); mask-image:linear-gradient(to bottom, #0008 0, #000 16%, #000 50%, transparent 83.6%)"></div>
+  </div>
+  <div class="abs cyan" style="left:550px; top:5740px; display:flex; align-items:baseline; gap:20px">
+    <span class="tag" data-lc="label">MUSIC</span>
+    <span data-lc="text" data-sensor="NP_SOURCE" data-align="left" style="font:300 26px 'Bahnschrift'; color:#8FA3BF; line-height:1">YouTube Music</span>
+  </div>
+  <span data-lc="text" data-sensor="NP_TITLE" data-align="left" data-lines="2" class="abs"
+        style="left:550px; top:5800px; width:450px; white-space:normal; font:500 44px 'Bahnschrift'; line-height:1.12; color:#F4F8FF">Midnight City (Remastered)</span>
+  <span data-lc="text" data-sensor="NP_ARTIST" data-align="left" data-lines="1" class="abs"
+        style="left:550px; top:5910px; width:450px; font:400 32px 'Bahnschrift'; line-height:1; color:#3DE0FF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">M83</span>
+  <span data-lc="text" data-sensor="NP_ALBUM" data-align="left" data-lines="1" class="abs"
+        style="left:550px; top:5952px; width:450px; font:300 26px 'Bahnschrift'; line-height:1; color:#8FA3BF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Hurry Up, We're Dreaming</span>
+  <div data-lc="bar" data-sensor="NP_PROGRESS" data-max="100" data-on="#3DE0FF" data-gradient="#FF4FA3" data-off="#1A2840" data-radius="4"
+       data-sample="38" class="abs" style="left:550px; top:6005px; width:450px; height:8px"></div>
+  <span data-lc="text" data-sensor="NP_POS" data-align="left" class="abs" style="left:550px; top:6026px; font:400 24px 'Bahnschrift'; line-height:1; color:#8FA3BF">1:39</span>
+  <span data-lc="text" data-sensor="NP_DUR" data-align="right" class="abs" style="left:850px; top:6026px; width:150px; text-align:right; font:400 24px 'Bahnschrift'; line-height:1; color:#8FA3BF">4:03</span>
+  <!-- controls: previous, play/pause, next -->
+  <div class="abs" style="left:587px; top:6074px; width:76px; height:76px; border-radius:50%; box-sizing:border-box; background:#0C1424; border:2px solid #1A2840"></div>
+  <div class="abs" style="left:587px; top:6095px; width:76px; display:flex; justify-content:center">
+    <span style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:34px; color:#E8F1FF">&#xE892;</span>
+  </div>
+  <div class="abs" style="left:715px; top:6062px; width:100px; height:100px; border-radius:50%; box-sizing:border-box; background:linear-gradient(135deg,#3DE0FF,#5BA8FF)"></div>
+  <div class="abs" style="left:715px; top:6089px; width:100px; display:flex; justify-content:center">
+    <span data-lc="text" data-sensor="NP_PLAYICON" style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:46px; color:#04060B">&#xE769;</span>
+  </div>
+  <div class="abs" style="left:867px; top:6074px; width:76px; height:76px; border-radius:50%; box-sizing:border-box; background:#0C1424; border:2px solid #1A2840"></div>
+  <div class="abs" style="left:867px; top:6095px; width:76px; display:flex; justify-content:center">
+    <span style="font-family:'Segoe Fluent Icons'; font-weight:400; line-height:1; font-size:34px; color:#E8F1FF">&#xE893;</span>
+  </div>
+  <div data-lc="button" data-action="Prev" class="abs" style="left:570px; top:6057px; width:110px; height:110px"></div>
+  <div data-lc="button" data-action="PlayPause" class="abs" style="left:703px; top:6050px; width:124px; height:124px"></div>
+  <div data-lc="button" data-action="Next" class="abs" style="left:850px; top:6057px; width:110px; height:110px"></div>
+
+  <!-- ================= GAME (MEDIUM) ================= -->
+  <!-- a medium panel (1000×480, two small ones side by side): the game's banner and logo (live pictures from
+       gameinfo.ps1, drawn over the panel), its name, playtime and achievements (GAME_*) -->
+  <div class="panel amber" style="top:6220px; height:480px"></div>
+  <div class="abs" style="left:66px; top:6236px; width:968px; height:250px; border-radius:14px; background:linear-gradient(135deg,#101A2C,#0A101C)"></div>
+  <div data-lc="image" data-sensor="GAME_HERO" class="abs" style="left:66px; top:6236px; width:968px; height:250px">
+    <!-- preview only: a stand-in banner (the skin draws the game's own here) -->
+    <div style="width:100%; height:100%; border-radius:14px; background:radial-gradient(ellipse at 75% 40%, #FF4FA3 0, #7A3BFF 30%, transparent 65%), linear-gradient(135deg,#2A1A40,#0A101C)"></div>
+  </div>
+  <div data-lc="image" data-sensor="GAME_LOGO" class="abs" style="left:100px; top:6300px; width:360px; height:160px"></div>
+  <span data-lc="text" data-sensor="GAME_NAME" data-align="left" data-lines="1" class="abs"
+        style="left:100px; top:6510px; width:900px; font:500 40px 'Bahnschrift'; line-height:1; color:#F4F8FF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Magic: The Gathering Arena</span>
+  <!-- playtime -->
+  <div class="abs" style="left:100px; top:6572px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Total played</div>
+  <span data-lc="text" data-sensor="GAME_TOTAL" data-align="left" class="abs" style="left:100px; top:6604px; font:400 48px 'Bahnschrift'; line-height:1; color:#FFB547">665 h</span>
+  <div class="abs" style="left:320px; top:6572px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">This session</div>
+  <span data-lc="text" data-sensor="GAME_SESSION" data-align="left" class="abs" style="left:320px; top:6604px; font:400 48px 'Bahnschrift'; line-height:1; color:#F4F8FF">1h 23m</span>
+  <!-- achievements -->
+  <div class="abs" style="left:560px; top:6572px; font:400 20px 'Bahnschrift'; letter-spacing:4px; color:#6B7F9C; text-transform:uppercase">Achievements</div>
+  <span data-lc="text" data-sensor="GAME_ACH" data-align="right" class="abs"
+        style="left:800px; top:6566px; width:200px; text-align:right; font:400 32px 'Bahnschrift'; line-height:1; color:#FFB547">28 / 48</span>
+  <div data-lc="bar" data-sensor="GAME_ACH_PCT" data-max="100" data-segments="24" data-gap="4" data-on="#FFB547" data-gradient="#FF4FA3" data-off="#2A2010"
+       data-sample="58" class="abs" style="left:560px; top:6612px; width:440px; height:18px"></div>
+  <span data-lc="text" data-sensor="GAME_ACH_NEXT" data-align="left" data-lines="1" class="abs"
+        style="left:560px; top:6646px; width:440px; font:400 24px 'Bahnschrift'; line-height:1; color:#8FA3BF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Next: Roll Master (74%)</span>
 </div>
 <script src="../wx-icons.js"></script>
 <script src="../lc-live.js"></script>

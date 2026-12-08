@@ -1132,7 +1132,7 @@ function panelProps(id) {
       h('button', { className: 'danger', onclick: () => delPanel(index) }, 'Delete'),
     ),
     h('div', { className: 'row' },
-      h('button', { title: 'Keep a copy in Saved panels (maker\\library.html), to add to any page later from "Copy from a page…"',
+      h('button', { title: 'Keep a copy in Saved panels (maker\\library.html), to add to any page later from "Load panel design"',
                     onclick: () => saveToLibrary(p) }, 'Save as ready-made')),
     ...expandProps(p),
   ];
