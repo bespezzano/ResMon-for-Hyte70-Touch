@@ -147,9 +147,18 @@ function redo() {
 }
 
 // ---------- lookups ----------
-function findPanel(id) { const i = S.page.panels.findIndex(p => p.id === id); return i < 0 ? null : { panel: S.page.panels[i], index: i }; }
+// a panel's drawer (panel.drawer, its expanded part) is found like a panel: drawerOf is the panel it opens from
+function findPanel(id) {
+  const i = S.page.panels.findIndex(p => p.id === id);
+  if (i >= 0) return { panel: S.page.panels[i], index: i };
+  const j = S.page.panels.findIndex(p => p.drawer && p.drawer.id === id);
+  return j < 0 ? null : { panel: S.page.panels[j].drawer, index: j, drawerOf: S.page.panels[j] };
+}
+// every panel and drawer, for "Move to"
+const allBoxes = () => S.page.panels.flatMap(p => p.drawer ? [p, p.drawer] : [p]);
+const boxName = q => { const f = findPanel(q.id); return f.drawerOf ? `${short(f.drawerOf.name)} › expanded` : short(q.name); };
 function findBlock(id) {
-  for (const p of S.page.panels) { const i = p.blocks.findIndex(b => b.id === id); if (i >= 0) return { panel: p, block: p.blocks[i], index: i }; }
+  for (const p of allBoxes()) { const i = p.blocks.findIndex(b => b.id === id); if (i >= 0) return { panel: p, block: p.blocks[i], index: i }; }
   const i = S.page.free.findIndex(b => b.id === id);
   return i < 0 ? null : { panel: null, block: S.page.free[i], index: i };
 }
@@ -217,7 +226,8 @@ let renderTimer = 0, front = document.querySelectorAll('.pv')[0], back = documen
 function renderPreview() {
   clearTimeout(renderTimer);
   renderTimer = setTimeout(() => {
-    const html = MK.withBase(MK.write(S.page, true)).replace(/<\/head>/i, SEL_CSS + '</head>');
+    const html = MK.withBase(MK.write(S.page, true)).replace(/<\/head>/i, SEL_CSS + '</head>')
+      .replace(/<html\b/i, '<html data-no-taps');
     back.srcdoc = html;
   }, 120);
 }
@@ -237,7 +247,7 @@ function markSelection() {
   const pid = S.sel && selPanelId();
   const pe = pid && d.querySelector(`[data-mk="p${pid}"]`);
   d.documentElement.toggleAttribute('data-mk-focus', !!pe);
-  if (pe) (S.page.panels.find(p => p.id === pid)?.blocks || []).forEach(b =>
+  if (pe) (findPanel(pid)?.panel.blocks || []).forEach(b =>
     d.querySelector(`[data-mk="b${b.id}"]`)?.setAttribute('data-mk-in', ''));
   d.getElementById('mk-gbox')?.remove();
   if (!S.sel) return;
@@ -536,18 +546,33 @@ function select(sel) {
   // a group is named by its first piece, so the same group is always the same key
   if (sel && sel.t === 'group') { const g = groupOf(sel.id); sel = g ? { t: 'group', id: g[0].id } : { t: 'block', id: sel.id }; }
   S.sel = sel;
+  openDrawers();
   revealSelection();
   markSelection();
   renderTree();
   renderSide();
   $('#tree .row.sel')?.scrollIntoView({ block: 'nearest' });
 }
+// the preview shows a drawer open while it, or one of its elements, is selected (and keeps it open while its
+// panel is); "Show it open" on the panel opens it by hand
+function openDrawers() {
+  if (!S.page) return;
+  const pid = selPanelId();
+  let changed = false;
+  S.page.panels.forEach(p => {
+    if (!p.drawer) return;
+    const want = pid === p.drawer.id ? true : pid === p.id ? !!p.drawer.open : false;
+    if (!!p.drawer.open !== want) { p.drawer.open = want; changed = true; }
+  });
+  if (changed) renderPreview();
+}
 // one level up: element → its group → panel → page
 function selectUp() {
   if (!S.sel) return;
   const pid = selPanelId();
   if (S.sel.t === 'block' && groupOf(S.sel.id)) return select({ t: 'group', id: S.sel.id });
-  select(S.sel.t !== 'panel' && pid ? { t: 'panel', id: pid } : null);
+  const dr = S.sel.t === 'panel' && findPanel(pid)?.drawerOf;   // a drawer: up to its panel
+  select(dr ? { t: 'panel', id: dr.id } : S.sel.t !== 'panel' && pid ? { t: 'panel', id: pid } : null);
 }
 
 // ---------- the tree: page › panel › group › element ----------
@@ -640,8 +665,10 @@ function pageKids() {
     label: [h('span', { className: 'sw', style: `background:${accentColor(accentOf(p.html))}` }),
       h('span', { className: 'nm', title: p.name }, short(p.name))],
     after: h('span', { className: 'meta' }, `${tops[i]}–${tops[i] + Math.round(p.height)}`),
-    sel: S.sel && S.sel.t === 'panel' && S.sel.id === p.id, path: S.sel && S.sel.t !== 'panel' && pid === p.id,
-    kids: p.blocks.length ? () => blockRows(p.blocks, 3) : null, auto: pid === p.id,
+    sel: S.sel && S.sel.t === 'panel' && S.sel.id === p.id,
+    path: S.sel && ((S.sel.t !== 'panel' && pid === p.id) || (p.drawer && pid === p.drawer.id)),
+    kids: p.blocks.length || p.drawer ? () => [...blockRows(p.blocks, 3), ...(p.drawer ? [drawerRow(p)] : [])] : null,
+    auto: pid === p.id || (p.drawer && pid === p.drawer.id),
     onclick: () => select({ t: 'panel', id: p.id }),
     drag: Object.assign({ draggable: true,
       ondragstart: e => { dragIndex = i; pageDrag = -1; e.dataTransfer.effectAllowed = 'move'; },
@@ -654,6 +681,18 @@ function pageKids() {
       kids: () => blockRows(S.page.free, 3), auto: inFree }));
   }
   return out;
+}
+// a panel's drawer: the part that opens on a tap
+function drawerRow(p) {
+  const d = p.drawer, pid = selPanelId();
+  return treeRow({
+    key: 'p' + d.id, level: 3, cls: 'panel drawer',
+    label: [h('span', { className: 'gm', 'aria-hidden': 'true' }, '▾'), h('span', { className: 'nm' }, 'Expanded')],
+    after: h('span', { className: 'meta' }, `+${Math.round(d.height)}`),
+    sel: S.sel && S.sel.t === 'panel' && S.sel.id === d.id, path: S.sel && S.sel.t !== 'panel' && pid === d.id,
+    kids: d.blocks.length ? () => blockRows(d.blocks, 4) : null, auto: pid === d.id,
+    onclick: () => select({ t: 'panel', id: d.id }),
+  });
 }
 // a panel's pieces, in page order: each group once (where its first piece is), with its elements under it
 function blockRows(blocks, level) {
@@ -683,10 +722,33 @@ function elementRow(b, level) {
 function movePanel(from, to) {
   if (from < 0 || from === to || to < 0 || to >= S.page.panels.length) return;
   edit(() => {
-    const ps = S.page.panels, gaps = ps.map(p => p.gap);
+    // the spacing stays where it was (each place keeps its gap and side by side); then the panels that moved
+    // into or out of a row are paired again where two half-width ones fit
+    const ps = S.page.panels, slots = ps.map(p => [p.gap, !!p.beside]);
     const [p] = ps.splice(from, 1);
     ps.splice(to, 0, p);
-    ps.forEach((x, i) => { x.gap = gaps[i]; });
+    ps.forEach((x, i) => { [x.gap, x.beside] = slots[i]; });
+    tidyRows(ps, [p, ps[to + 1], ps[from]]);
+  });
+}
+// ---------- rows: half-width panels side by side ----------
+// can panel i sit beside the one before it: nothing in that row covers its side
+function rowFree(ps, i) {
+  if (i <= 0) return false;
+  const b = boxOf(ps[i]);
+  for (let j = i - 1; j >= 0; j--) {
+    const a = boxOf(ps[j]);
+    if (!(b.x >= a.x + a.w || a.x >= b.x + b.w)) return false;
+    if (!ps[j].beside) break;
+  }
+  return true;
+}
+// a panel beside one it no longer fits next to goes to a row of its own; the panels in pair are put beside the
+// one before them where they fit
+function tidyRows(ps, pair = []) {
+  ps.forEach((p, i) => {
+    if (p.beside && !rowFree(ps, i)) { p.beside = false; p.gap = 40; }
+    else if (!p.beside && pair.includes(p) && boxOf(p).w < 1000 && rowFree(ps, i)) { p.beside = true; p.gap = 0; }
   });
 }
 
@@ -877,7 +939,7 @@ function renderSide() {
   if (!S.page) return;
   const pid = selPanelId();
   const parts = !S.sel ? pageInspector()
-    : S.sel.t === 'panel' ? [...panelProps(pid), ...addElements(pid)]
+    : S.sel.t === 'panel' ? [...(findPanel(pid).drawerOf ? drawerProps(pid) : panelProps(pid)), ...addElements(pid)]
     : S.sel.t === 'group' ? groupInspector(S.sel.id)
     : blockInspector(S.sel.id);
   box.append(h('section', { className: 'sec' }, ...parts));
@@ -890,7 +952,9 @@ function renderCrumbs() {
   const g = S.sel && S.sel.t !== 'panel' ? groupOf(S.sel.id) : null;
   const trail = [[S.page.name, null]];
   if (S.sel && S.sel.t !== 'panel' && !p) trail.push(['Outside the panels', undefined]);
-  if (p) trail.push([short(p.name), { t: 'panel', id: p.id }]);
+  const dOf = pid && findPanel(pid).drawerOf;
+  if (dOf) trail.push([short(dOf.name), { t: 'panel', id: dOf.id }]);
+  if (p) trail.push([dOf ? 'Expanded' : short(p.name), { t: 'panel', id: p.id }]);
   if (g) trail.push([groupName(g), { t: 'group', id: g[0].id }]);
   if (S.sel && S.sel.t === 'block') trail.push([describe(findBlock(S.sel.id).block), S.sel]);
   trail.forEach(([label, sel], i) => {
@@ -958,7 +1022,7 @@ function groupInspector(id) {
   const mates = groupMates(id), f = findBlock(id), p = f.panel;
   const named = mates.some(b => (b.comments || []).length);
   const by = k => scaleGroup(id, k);
-  const others = p ? S.page.panels.filter(x => x !== p) : [];
+  const others = p ? allBoxes().filter(x => x !== p) : [];
   const pos = groupPos(id);
   return [
     h('h3', {}, groupName(mates), h('small', {}, `group of ${mates.length}`)),
@@ -981,7 +1045,7 @@ function groupInspector(id) {
       h('button', { className: 'danger', onclick: () => delGroup(id) }, 'Delete group')),
     others.length ? h('div', { className: 'row' }, h('label', {}, 'Move to ',
       h('select', { onchange: e => e.target.value && moveToPanel(id, e.target.value) },
-        h('option', { value: '' }, 'another panel…'), others.map(o => h('option', { value: o.id }, short(o.name)))))) : '',
+        h('option', { value: '' }, 'another panel…'), others.map(o => h('option', { value: o.id }, boxName(o)))))) : '',
   ];
 }
 
@@ -1009,14 +1073,92 @@ function panelProps(id) {
         onchange: e => setAccent(p, cur, e.target.value),
       }, [h('option', { value: '' }, '(none)')].concat(accs.map(a => h('option', { value: a.name, selected: a.name === cur }, a.name))))),
       field('Height', num(Math.round(p.height), '', v => v !== null && v > 20 && edit(() => { p.height = v; }, key('h')))),
-      field(index ? 'Gap above' : 'Top', num(Math.round(p.gap), '', v => v !== null && edit(() => { p.gap = v; }, key('g')))),
+      p.beside && index ? '' :
+        field(index ? 'Gap above' : 'Top', num(Math.round(p.gap), '', v => v !== null && edit(() => { p.gap = v; }, key('g')))),
     ),
+    // half-width panels: side by side with the one before, in the same row
+    index && (p.beside || (boxOf(p).w < 1000 && rowFree(S.page.panels, index))) ? h('label', { className: 'check' },
+      h('input', { type: 'checkbox', checked: !!p.beside,
+        onchange: e => edit(() => { p.beside = e.target.checked; p.gap = p.beside ? 0 : 40; }) }),
+      ` Beside "${short(S.page.panels[index - 1].name)}" (same row)`) : '',
     h('div', { className: 'row' },
       h('button', { onclick: () => movePanel(index, index - 1), disabled: index === 0 }, 'Move up'),
       h('button', { onclick: () => movePanel(index, index + 1), disabled: index === S.page.panels.length - 1 }, 'Move down'),
       h('button', { onclick: () => dupPanel(index) }, 'Duplicate'),
       h('button', { className: 'danger', onclick: () => delPanel(index) }, 'Delete'),
     ),
+    h('div', { className: 'row' },
+      h('button', { title: 'Keep a copy in Saved panels (maker\\library.html), to add to any page later from "Copy from a page…"',
+                    onclick: () => saveToLibrary(p) }, 'Save as ready-made')),
+    ...expandProps(p),
+  ];
+}
+// ---------- expandable panels: a tap on the panel opens its drawer over the panels below ----------
+function expandProps(p) {
+  const d = p.drawer;
+  return [
+    h('div', { className: 'head' }, 'Expands on tap'),
+    h('div', { className: 'grid' },
+      field('Expands', h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !!d,
+        onchange: e => e.target.checked ? addDrawer(p) : delDrawer(p) }),
+        d ? 'a tap opens its expanded part' : 'add a part that opens on a tap')),
+      d ? field('Show it', h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !!d.open,
+        onchange: e => { d.open = e.target.checked; renderPreview(); } }), 'open in the preview')) : ''),
+    d ? h('div', { className: 'row' }, h('button', { onclick: () => select({ t: 'panel', id: d.id }) }, 'Edit the expanded part')) : '',
+    h('p', { className: 'hint' }, 'On the screen a tap on the panel opens it over the panels below; a tap on the panel ' +
+      'again, or anywhere else, closes it, and so do 30 seconds. One opens at a time.'),
+  ];
+}
+function addDrawer(p) {
+  // a group name no other part of the page uses
+  const used = MK.write(S.page).match(/data-group="[^"]+"/g) || [];
+  let n = 1;
+  while (used.includes(`data-group="x${n}"`)) n++;
+  const pane = emptyPanel('Expanded');
+  // solid (it covers the panels below) and lifted by a deeper shadow
+  const e = MK.toEl(pane.html);
+  MK.styleSet(e, 'background', '#0E1828');
+  MK.styleSet(e, 'box-shadow', '0 30px 80px #000C');
+  const d = { id: MK.newId(), group: `x${n}`, name: 'Expanded', comments: [], html: e.outerHTML, height: 400, gap: 20,
+              blocks: [], open: true };
+  edit(() => {
+    const pe = MK.toEl(p.html);
+    pe.setAttribute('data-expands', d.group);
+    p.html = pe.outerHTML;
+    p.drawer = d;
+  });
+  select({ t: 'panel', id: d.id });
+}
+function delDrawer(p) {
+  const d = p.drawer;
+  if (!d) return;
+  if (d.blocks.length && !confirm(`Remove the expanded part of "${p.name}" and the ${d.blocks.length} elements in it?`)) return renderSide();
+  edit(() => {
+    const pe = MK.toEl(p.html);
+    pe.removeAttribute('data-expands');
+    p.html = pe.outerHTML;
+    delete p.drawer;
+  });
+  select({ t: 'panel', id: p.id });
+}
+function drawerProps(id) {
+  const { panel: d, drawerOf: p } = findPanel(id);
+  const top = MK.tops(S.page)[S.page.panels.indexOf(p)] + Math.round(p.height + d.gap);
+  const key = k => `p${id}${k}`;
+  const de = MK.toEl(d.html);
+  const bg = MK.styleGet(de, 'background') || MK.styleGet(de, 'background-color');
+  return [
+    h('h3', {}, 'Expanded', h('small', {}, `of ${short(p.name)}, y ${top}–${top + Math.round(d.height)}`)),
+    h('div', { className: 'grid' },
+      field('Background', color(bg, '', v => edit(() => { const e = MK.toEl(d.html); MK.styleSet(e, 'background', v); d.html = e.outerHTML; }, key('bg')))),
+      field('Height', num(Math.round(d.height), '', v => v !== null && v > 20 && edit(() => { d.height = v; }, key('h')))),
+      // below the panel's bottom edge (negative: over the panel)
+      field('Gap', num(Math.round(d.gap), '', v => v !== null && edit(() => { d.gap = v; }, key('g'))))),
+    h('p', { className: 'hint' }, 'Shown here while it, or one of its elements, is selected. It opens over the panels ' +
+      'below it, so make its background solid.'),
+    h('div', { className: 'row' },
+      h('button', { onclick: () => select({ t: 'panel', id: p.id }) }, 'Back to the panel'),
+      h('button', { className: 'danger', onclick: () => delDrawer(p) }, 'Remove')),
   ];
 }
 function setAccent(p, from, to) {
@@ -1123,8 +1265,16 @@ function dupPanel(index) {
   const src = S.page.panels[index];
   const c = JSON.parse(JSON.stringify(src));
   c.id = MK.newId(); c.blocks.forEach(b => { b.id = MK.newId(); }); c.name = src.name + ' copy';
-  c.gap = 40;
-  edit(() => S.page.panels.splice(index + 1, 0, c));
+  if (c.drawer) {
+    const used = MK.write(S.page).match(/data-group="[^"]+"/g) || [];
+    let n = 1;
+    while (used.includes(`data-group="x${n}"`)) n++;
+    c.drawer.id = MK.newId(); c.drawer.group = `x${n}`; c.drawer.open = false;
+    c.drawer.blocks.forEach(b => { b.id = MK.newId(); });
+    const pe = MK.toEl(c.html); pe.setAttribute('data-expands', c.drawer.group); c.html = pe.outerHTML;
+  }
+  c.gap = 40; c.beside = false;
+  edit(() => { S.page.panels.splice(index + 1, 0, c); tidyRows(S.page.panels, [c]); });
   select({ t: 'panel', id: c.id });
 }
 function delPanel(index) {
@@ -1132,7 +1282,11 @@ function delPanel(index) {
   if (!confirm(`Delete the panel "${p.name}" and everything in it?`)) return;
   edit(() => {
     const [gone] = S.page.panels.splice(index, 1);
-    if (index === 0 && S.page.panels[0]) S.page.panels[0].gap = gone.gap;
+    const next = S.page.panels[index];
+    // the one beside it takes its place in the row (or the page's first place)
+    if (next && next.beside && !gone.beside) { next.beside = false; next.gap = gone.gap; }
+    if (index === 0 && S.page.panels[0]) { S.page.panels[0].gap = gone.gap; S.page.panels[0].beside = false; }
+    tidyRows(S.page.panels);
   });
   select(null);
 }
@@ -1284,7 +1438,7 @@ function blockInspector(id) {
     h('button', { className: 'link', onclick: () => select({ t: 'group', id }) }, groupName(g)),
     '. Dragging and the arrow keys move just this element.'));
 
-  const others = S.page.panels.filter(x => x !== p);
+  const others = allBoxes().filter(x => x !== p);
   out.push(h('div', { className: 'row' },
     h('button', { onclick: () => dupBlock(id) }, 'Duplicate'),
     h('button', { className: 'danger', onclick: () => delBlock(id) }, 'Delete'),
@@ -1292,7 +1446,7 @@ function blockInspector(id) {
   // moving one piece of a group moves the whole group (moveToPanel), so that's on the group
   if (p && others.length && !g) out.push(h('div', { className: 'row' }, h('label', {}, 'Move to ',
     h('select', { onchange: e => e.target.value && moveToPanel(id, e.target.value) },
-      h('option', { value: '' }, 'another panel…'), others.map(o => h('option', { value: o.id }, short(o.name)))))));
+      h('option', { value: '' }, 'another panel…'), others.map(o => h('option', { value: o.id }, boxName(o)))))));
 
   // the raw HTML, for anything the fields above don't cover
   const ta = h('textarea', { value: b.html, spellcheck: false });
@@ -1336,16 +1490,26 @@ function moveToPanel(id, pid) {
 function openLibrary() {
   const list = $('#libList');
   list.innerHTML = '';
-  for (const src of S.library) {
+  // the saved panels first, then each page's
+  const srcs = (S.saved_lib ? [S.saved_lib] : []).concat(S.library);
+  for (const src of srcs) {
     if (!src.panels.length) continue;
-    list.append(h('h4', {}, src.file));
+    const saved = src === S.saved_lib;
+    list.append(h('h4', {}, saved ? 'Saved panels' : src.file));
     for (const p of src.panels) {
       const acc = (MK.accents(src.css).find(a => p.html.includes(a.name)) || {}).color;
-      list.append(h('button', { className: 'lib', style: `--sw:${acc || '#555'}`, onclick: () => { addFromLibrary(src, p); $('#library').close(); } },
-        short(p.name), h('span', { className: 'hint' }, `${Math.round(p.height)} px`)));
+      const add = h('button', { className: 'lib', style: `--sw:${acc || '#555'}`, onclick: () => { addFromLibrary(src, p); $('#library').close(); } },
+        short(p.name), h('span', { className: 'hint' }, `${Math.round(boxOf(p).w)}×${Math.round(p.height)}`));
+      list.append(saved ? h('span', { className: 'libsaved' }, add,
+        h('button', { className: 'small danger', title: 'Remove it from Saved panels', onclick: () => unsaveFromLibrary(p) }, '×')) : add);
     }
   }
   $('#library').showModal();
+}
+// a panel box's left and width (half-width panels set their own; .panel's are 50 and 1000)
+function boxOf(p) {
+  const el = MK.toEl(p.html);
+  return { x: MK.px(MK.styleGet(el, 'left')) ?? 50, w: MK.px(MK.styleGet(el, 'width')) ?? 1000 };
 }
 function addFromLibrary(src, panel) {
   let at = S.page.panels.length;
@@ -1358,9 +1522,49 @@ function addFromLibrary(src, panel) {
   edit(() => {
     np = MK.importPanel(S.page, src, panel);
     np.gap = S.page.panels.length ? 40 : 60;
+    np.beside = false;
     S.page.panels.splice(at, 0, np);
+    // a half-width panel next to a row that leaves its side free goes beside it
+    tidyRows(S.page.panels, [np]);
   });
   select({ t: 'panel', id: np.id });
+}
+
+// ---------- saved panels (maker\library.html): ready-made panels kept apart from the pages ----------
+async function loadSavedLib() {
+  try {
+    const r = await fetch('/maker/library.html?' + Date.now());
+    S.saved_lib = r.ok ? await MK.parse(await r.text(), 'library.html') : null;
+  } catch (e) { console.warn(e); S.saved_lib = null; }
+}
+async function writeSavedLib(lib, msg) {
+  try {
+    await api('/api/library', { html: MK.write(lib) });
+    await loadSavedLib();
+    status(msg, 'ok');
+  } catch (e) { status('Saved panels: ' + e.message, 'bad'); }
+}
+async function saveToLibrary(p) {
+  await loadSavedLib();
+  // a new library: this page's head and styles, no panels
+  const lib = S.saved_lib || Object.assign(JSON.parse(JSON.stringify(S.page)), { file: 'library.html', name: 'library', panels: [], free: [], trailing: [] });
+  const np = MK.importPanel(lib, S.page, p);
+  np.gap = lib.panels.length ? 40 : 60;
+  np.beside = false;
+  if (np.drawer) delete np.drawer.open;
+  lib.panels.push(np);
+  await writeSavedLib(lib, `Saved "${short(p.name)}" in Saved panels`);
+}
+async function unsaveFromLibrary(p) {
+  const lib = S.saved_lib;
+  if (!lib || !confirm(`Remove "${short(p.name)}" from Saved panels?`)) return;
+  const i = lib.panels.indexOf(p);
+  if (i < 0) return;
+  // the rest stay one under another
+  lib.panels.splice(i, 1);
+  lib.panels.forEach((q, j) => { q.gap = j ? 40 : 60; q.beside = false; });
+  await writeSavedLib(lib, `Removed "${short(p.name)}" from Saved panels`);
+  openLibrary();
 }
 
 // ---------- files ----------
@@ -1424,6 +1628,7 @@ async function refreshLibrary(only) {
       if (i >= 0) S.library[i] = pg; else S.library.push(pg);
     } catch (e) { console.warn(e); }
   }
+  if (!only) await loadSavedLib();
   const sens = new Set(KNOWN);
   S.library.forEach(pg => (MK.write(pg).match(/data-sensor="([^"]+)"/g) || []).forEach(m => sens.add(m.slice(13, -1))));
   Object.keys(SENSOR_INFO).forEach(k => sens.add(k));

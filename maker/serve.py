@@ -5,6 +5,7 @@
 Serves the ResMon folder on http://127.0.0.1:8765 (this PC only) and does what a browser page can't:
   GET  /api/pages      the designs in screens\\ and the swipe order in pages.txt
   POST /api/save       {name, html}: writes screens\\<name>.html (the old version goes to maker\\backups\\ first)
+  POST /api/library    {html}: writes maker\\library.html, the saved ready-made panels (old version to maker\\backups\\)
   POST /api/order      {pages, default}: rewrites the page list in pages.txt, keeping its comments
   POST /api/install    runs install-skin.ps1 and returns its output
 """
@@ -22,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCREENS = os.path.join(ROOT, "screens")
 PAGES_TXT = os.path.join(ROOT, "pages.txt")
 BACKUPS = os.path.join(ROOT, "maker", "backups")
+LIBRARY = os.path.join(ROOT, "maker", "library.html")
 PORT = 8765
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$")
 
@@ -55,7 +57,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*a, directory=ROOT, **k)
 
     def log_message(self, fmt, *args):
-        if "/api/" in (args[0] if args else ""):
+        if "/api/" in (str(args[0]) if args else ""):
             sys.stderr.write("%s\n" % (fmt % args))
 
     def end_headers(self):
@@ -109,6 +111,17 @@ class Handler(SimpleHTTPRequestHandler):
             with open(dst, "w", encoding="utf-8", newline="\n") as f:
                 f.write(html)
             return self.reply({"ok": True, "file": f"screens/{name}.html"})
+        if path == "/api/library":
+            # the saved (ready-made) panels: a design of its own that no page and no skin build uses
+            html = req.get("html", "")
+            if 'id="stage"' not in html:
+                return self.reply({"error": "bad page"}, 400)
+            if os.path.exists(LIBRARY):
+                os.makedirs(BACKUPS, exist_ok=True)
+                shutil.copy2(LIBRARY, os.path.join(BACKUPS, f"library-{time.strftime('%Y%m%d-%H%M%S')}.html"))
+            with open(LIBRARY, "w", encoding="utf-8", newline="\n") as f:
+                f.write(html)
+            return self.reply({"ok": True, "file": "maker/library.html"})
         if path == "/api/order":
             pages = [p for p in req.get("pages", []) if NAME.match(p.removesuffix(".html"))
                      and os.path.exists(os.path.join(SCREENS, p))]

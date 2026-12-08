@@ -13,7 +13,9 @@
      data-warn="85" data-warn-color="#F44"  switch colour at a threshold (text, bar, arc, needle)
      style="transform:scale(1, 1.3)" on a text slot: stretched text (taller here); the skin draws it the same way
      data-today="1".."7" on a label (Monday 1 ... Sunday 7): on that weekday it takes data-today-color (on it or on
-       an element around it) and data-today-weight (default 700, bold); a week strip of MON ... SUN */
+       an element around it) and data-today-weight (default 700, bold); a week strip of MON ... SUN
+     data-expands="x1" on a panel + <div data-group="x1" data-show="expand">: a drawer that a tap on the panel
+       opens over the panels below (see the README) */
 (function () {
   'use strict';
   const num = (v, d) => (v === undefined || v === '' || isNaN(+v) ? d : +v);
@@ -322,8 +324,12 @@
   // the first panel's gap stays put: headers, the music cover, the first panel itself.
   const TALL = num(QS.get('tall'), 0);
   if (TALL > SH) {
-    const panels = [...stage.querySelectorAll('.panel')].map(p => [p.offsetTop, p.offsetTop + p.offsetHeight]).sort((a, b) => a[0] - b[0]);
-    const bounds = panels.slice(1).map((p, i) => (panels[i][1] + p[0]) / 2);
+    // rows of panels: half-width panels side by side make one row (drawers open over the panels, so they don't count)
+    const rows = [];
+    [...stage.querySelectorAll('.panel')].filter(p => !p.closest('[data-show="expand"]'))
+      .map(p => [p.offsetTop, p.offsetTop + p.offsetHeight]).sort((a, b) => a[0] - b[0])
+      .forEach(s => { const r = rows[rows.length - 1]; if (r && s[0] < r[1]) r[1] = Math.max(r[1], s[1]); else rows.push(s); });
+    const bounds = rows.slice(1).map((p, i) => (rows[i][1] + p[0]) / 2);
     const step = (TALL - SH) / (bounds.length + 1);
     const shift = y => Math.round(bounds.filter(b => y >= b).length * step);
     const els = [...stage.querySelectorAll('*')].filter(el => el.offsetParent === stage && getComputedStyle(el).position === 'absolute');
@@ -382,17 +388,19 @@
     return { color: c ? c.dataset.todayColor : '#FFB547', weight: w ? +w.dataset.todayWeight : 700 };
   }
   function groupOf(el) { const g = el.closest('[data-group]'); return g ? g.dataset.group : undefined; }
-  // each group's area: everything inside it, plus 40 px for shadows
+  // each group's area: everything inside it, plus room for shadows (pad: 40 px; 120 for a drawer, which floats)
   function groupBoxes() {
     return [...document.querySelectorAll('[data-group]')].map(g => {
+      const pad = g.dataset.show === 'expand' ? 120 : 40;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       g.querySelectorAll('*').forEach(e => {
         const b = box(e.getBoundingClientRect());
         if (b.w <= 0 || b.h <= 0) return;
         x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
       });
-      x0 = Math.max(0, x0 - 40); y0 = Math.max(0, y0 - 40); x1 = Math.min(SW, x1 + 40); y1 = Math.min(SH, y1 + 40);
-      return { name: g.dataset.group, show: g.dataset.show, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      const inner = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };   // without the room for shadows
+      x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(SW, x1 + pad); y1 = Math.min(SH, y1 + pad);
+      return { name: g.dataset.group, show: g.dataset.show, x: x0, y: y0, w: x1 - x0, h: y1 - y0, inner };
     });
   }
   function exportGeometry() {
@@ -415,8 +423,23 @@
     const meters = [...document.querySelectorAll('[data-lc="arc"],[data-lc="bar"],[data-lc="slider"],[data-lc="chart"],[data-lc="icon"],[data-lc="image"][data-sensor],[data-lc="button"],[data-lc="visualizer"],[data-lc="marker"],[data-lc="toggle"]')]
       .map(el => Object.assign(box(el.getBoundingClientRect()), { kind: el.dataset.lc, d: Object.assign({}, el.dataset), group: groupOf(el) }));
     const s = document.createElement('script'); s.type = 'application/json'; s.id = 'lc-geom';
-    s.textContent = JSON.stringify({ width: SW, height: SH, runs, meters, groups: GROUPS }); document.body.appendChild(s);
+    // expandable panels: a tap on one opens its drawer
+    const expands = [...document.querySelectorAll('[data-expands]')]
+      .map(p => Object.assign(box(p.getBoundingClientRect()), { group: p.dataset.expands }));
+    s.textContent = JSON.stringify({ width: SW, height: SH, runs, meters, groups: GROUPS, expands }); document.body.appendChild(s);
   }
+  // expandable panels (data-expands="<group>"): a small ▾ at the bottom of the panel says it opens
+  // (data-chevron="0": none)
+  document.querySelectorAll('[data-expands]').forEach(p => {
+    if (p.dataset.chevron === '0' || p.querySelector('.lc-chevron')) return;
+    const c = document.createElement('div');
+    c.className = 'lc-chevron';
+    c.textContent = '▾';
+    c.style.cssText = 'position:absolute; left:0; right:0; bottom:4px; text-align:center; font:400 30px "Segoe UI";' +
+      'line-height:1; color:currentColor; opacity:0.45; pointer-events:none';
+    if (getComputedStyle(p).position === 'static') p.style.position = 'relative';
+    p.appendChild(c);
+  });
   let GROUPS = [];
   if (MODE) {
     fit(); GROUPS = groupBoxes();
@@ -474,6 +497,30 @@
   }
   todays();
   setInterval(todays, 60000);
+  // expandable panels, as on the screen: a tap on the panel opens its drawer (data-group="<name>" data-show="expand"),
+  // one at a time; a tap anywhere but the open drawer closes it, and so does time (data-expand-seconds, 30).
+  // A drawer with data-open stays open (the Panel Maker shows the one being edited)
+  const drawers = [...document.querySelectorAll('[data-show="expand"]')];
+  let openX = null, xTimer = 0;
+  const showX = g => {
+    drawers.forEach(d => { d.style.display = d === g || d.hasAttribute('data-open') ? '' : 'none'; });
+    openX = g; clearTimeout(xTimer);
+    if (g) xTimer = setTimeout(() => showX(null), num(stage.dataset.expandSeconds, 30) * 1000);
+  };
+  if (drawers.length) {
+    showX(null);
+    document.addEventListener('click', e => {
+      if (document.documentElement.hasAttribute('data-no-taps')) return;
+      if (openX) { if (!openX.contains(e.target)) showX(null); return; }
+      // by position: a panel's contents are its siblings, laid over it
+      const p = [...document.querySelectorAll('[data-expands]')].find(q => {
+        const r = q.getBoundingClientRect();
+        return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      });
+      const g = p && drawers.find(d => d.dataset.group === p.dataset.expands);
+      if (g) showX(g);
+    });
+  }
   window.addEventListener('resize', fit);
   fit();
   setInterval(() => document.querySelectorAll('[data-lc="needle"][data-sensor="TIME"], [data-lc="text"][data-sensor="TIME"]').forEach(el => el.dataset.lc === 'text' ? text(el) : needle(el)), 250);

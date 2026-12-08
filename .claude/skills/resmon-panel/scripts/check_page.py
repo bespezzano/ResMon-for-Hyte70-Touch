@@ -38,7 +38,7 @@ def chrome(args):
         shutil.rmtree(prof, ignore_errors=True)
 
 PAGE_END = 3700
-INNER = (50, 1050)          # the panel box: left 50, width 1000
+BOX = (50, 1000)            # the panel box by default (.panel): left 50, width 1000; half-width ones set their own
 
 
 class Stage(HTMLParser):
@@ -68,8 +68,12 @@ class Stage(HTMLParser):
             st = a.get("style") or ""
             top = re.search(r"(?:^|;)\s*top\s*:\s*(-?[\d.]+)px", st)
             h = re.search(r"(?:^|;)\s*height\s*:\s*([\d.]+)px", st)
+            left = re.search(r"(?:^|;)\s*left\s*:\s*(-?[\d.]+)px", st)
+            w = re.search(r"(?:^|;)\s*width\s*:\s*([\d.]+)px", st)
             self.panels.append({"name": self.comment or "(no banner comment)", "top": float(top.group(1)) if top else None,
-                                "height": float(h.group(1)) if h else None, "expands": a.get("data-expands")})
+                                "height": float(h.group(1)) if h else None, "expands": a.get("data-expands"),
+                                "left": float(left.group(1)) if left else BOX[0],
+                                "width": float(w.group(1)) if w else BOX[1]})
             self.comment = None
         elif level:
             self.comment = None
@@ -127,15 +131,20 @@ def main():
     for p in st.panels:
         if p not in panels:
             problems.append(f"panel '{p['name']}' has no inline top/height px: the Panel Maker and these checks can't place it")
-    panels.sort(key=lambda p: p["top"])
+    panels.sort(key=lambda p: (p["top"], p["left"]))
     print(f"Panels in {os.path.basename(path)} (design px; the page is {g['width']}x{g['height']}):")
     prev = 0
+    side = lambda p: "" if (p["left"], p["width"]) == BOX else f"  x {p['left']:.0f}-{p['left'] + p['width']:.0f}"
     for i, p in enumerate(panels):
         bot = p["top"] + p["height"]
         print(f"  {i + 1}. {p['name'][:48]:48} {p['top']:6.0f}-{bot:6.0f}  gap {p['top'] - prev:5.0f}"
-              + (f"  (expands: {p['expands']})" if p["expands"] else ""))
-        if i and p["top"] < prev:
-            problems.append(f"'{p['name']}' starts at {p['top']:.0f}, inside the panel above (ends {prev:.0f})")
+              + side(p) + (f"  (expands: {p['expands']})" if p["expands"] else ""))
+        # panels side by side (half-width ones) share their rows; only boxes that cover each other are a problem
+        for q in panels[:i]:
+            if (p["top"] < q["top"] + q["height"] and q["top"] < p["top"] + p["height"]
+                    and p["left"] < q["left"] + q["width"] and q["left"] < p["left"] + p["width"]):
+                problems.append(f"'{p['name']}' starts at {p['top']:.0f}, inside '{q['name']}' (ends {q['top'] + q['height']:.0f})")
+                break
         prev = max(prev, bot)
     if prev > PAGE_END:
         problems.append(f"the last panel ends at {prev:.0f}: past {PAGE_END}, into the page dots and input buttons")
@@ -149,6 +158,8 @@ def main():
             continue        # drawers overlay the panels below by design
         x, y, w, h = r["x"], r["y"], r["w"], r["h"]
         home = [p for p in panels if p["top"] - 1 <= y < p["top"] + p["height"]]
+        # side by side: the one the slot starts in
+        home = [p for p in home if p["left"] - 1 <= x < p["left"] + p["width"]] or home
         label = f"{kind} {what} at x {x:.0f}, y {y:.0f} ({w:.0f}x{h:.0f})"
         if kind == "button" and not home:
             continue        # touch areas (e.g. the clock's) may reach past a panel
@@ -158,8 +169,9 @@ def main():
             problems.append(f"{label} is outside every panel")
         elif y + h > home[0]["top"] + home[0]["height"] + 1:
             problems.append(f"{label} runs past the bottom of '{home[0]['name']}'")
-        elif kind != "button" and (x < INNER[0] or x + w > INNER[1]):
-            problems.append(f"{label} runs past the side of '{home[0]['name']}' ({INNER[0]}-{INNER[1]})")
+        elif kind != "button" and (x < home[0]["left"] or x + w > home[0]["left"] + home[0]["width"]):
+            lo, hi = home[0]["left"], home[0]["left"] + home[0]["width"]
+            problems.append(f"{label} runs past the side of '{home[0]['name']}' ({lo:.0f}-{hi:.0f})")
 
     used = {s for s in re.findall(r'data-sensor="([^"]+)"', text)}
     known = known_sensors()

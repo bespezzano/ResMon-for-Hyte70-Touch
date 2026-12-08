@@ -104,6 +104,9 @@ aside { width:300px; overflow:auto; padding:14px; border-right:1px solid var(--l
 #tree .panel .nm { font-weight:600; }
 #tree .panel .sw { flex:none; width:10px; height:10px; border-radius:2px; }
 #tree .free .nm { color:var(--dim); font-style:italic; }
+/* a panel's expanded part (drawer): a ▾ mark, regular weight */
+#tree .drawer .nm { font-weight:400; }
+#tree .drawer .gm { flex:none; width:10px; font-size:11px; color:var(--dim); text-align:center; }
 /* group: a bracket, regular */
 #tree .group .gm { flex:none; width:8px; height:12px; border:1.5px solid var(--dim); border-right:0; border-radius:2px 0 0 2px; }
 #tree .group.sel .gm, #tree .group.path .gm { border-color:var(--text); }
@@ -188,7 +191,9 @@ dialog { background:var(--bg); color:var(--text); border:1px solid var(--line); 
 dialog .head { font-size:19px; }
 dialog::backdrop { background:#000b; }
 #libList h4 { margin:16px 0 6px; color:var(--dim); font:600 14px var(--cond); }
-#libList .lib { display:inline-flex; align-items:center; gap:8px; margin:0 6px 6px 0; border-left:4px solid var(--sw, #555); }
+#libList .libsaved { display:inline-flex; gap:2px; margin:0 6px 6px 0; }
+#libList .libsaved .lib { margin:0; }
+#libList .lib {display:inline-flex; align-items:center; gap:8px; margin:0 6px 6px 0; border-left:4px solid var(--sw, #555); }
 #log { white-space:pre-wrap; font:12px/1.5 Consolas, monospace; max-height:60vh; overflow:auto; background:var(--well);
   padding:12px; border-radius:5px; margin:0; }
 

@@ -507,11 +507,14 @@ def build(design, size=None, out=None, pages=None, index=0, gear=False):
             chrome([f"--window-size={gw},{gh}", "--default-background-color=00000000",
                     f"--screenshot={os.path.join(res, 'group_' + gr['name'] + sfx + '.png')}",
                     f"{url}&scale={k}&only={gr['name']}&ox={gr['x']}&oy={gr['y']}{thq}"])
-        groups.append(dict(gr, x=gx, y=gy, w=gw, h=gh))
+        groups.append(dict(gr, x=gx, y=gy, w=gw, h=gh, inner={a: v * k for a, v in gr.get("inner", {}).items()}))
     for r in g["runs"]:
         for a in ("x", "y", "w", "h", "size", "clipW", "lineH", "ox", "oy"):
             if r.get(a) is not None:
                 r[a] *= k
+    for e in g.get("expands", []):
+        for a in ("x", "y", "w", "h"):
+            e[a] *= k
     for mt in g["meters"]:
         for a in ("x", "y", "w", "h"):
             mt[a] *= k
@@ -520,7 +523,8 @@ def build(design, size=None, out=None, pages=None, index=0, gear=False):
                 mt["d"][a] = str(float(mt["d"][a]) * k)
     W, H = tw, th
 
-    meters, measures, variables = [], [], {}
+    own = Owner()                         # which data-group each meter section belongs to (expand drawers)
+    meters, measures, variables = Sections(own), [], {}
     keys = set()                          # sensor keys whose value is needed
     weather = set()                       # WX_* keys (variables set by wx.lua)
     wx_num = set()                        # WX_* keys used in formulas (default 0, not "--")
@@ -528,7 +532,7 @@ def build(design, size=None, out=None, pages=None, index=0, gear=False):
     np_ = {}                              # NP_* keys (now playing; variables set by np.lua) -> image size
     claude = set()                        # CLAUDE_* text keys (variables set by claude.lua)
     today = {}                            # weekday labels (data-today): %w day -> [(meter, colour, its colour, weight, its weight)]
-    buttons = []                          # touch buttons, drawn last so they sit on top of everything
+    buttons = Sections(own)               # touch buttons, drawn last so they sit on top of everything
     tz_area, tz, tz_day = [], None, []    # data-action="timezone": tap the clock to see another time zone
     anim_icons = []                       # animated weather icon slots (weather.json "animate_icons")
     img_pos = {}                          # data-lc="image" key -> (x, y, w, h) in skin px
@@ -565,6 +569,7 @@ def build(design, size=None, out=None, pages=None, index=0, gear=False):
 
     # ---- arcs, bars, charts
     for i, mt in enumerate(g["meters"]):
+        own.cur = mt.get("group")
         d, kind = mt["d"], mt["kind"]
         x, y, w, h = round(mt["x"]), round(mt["y"]), round(mt["w"]), round(mt["h"])
         if kind == "arc":
@@ -582,7 +587,7 @@ Y={y}
 W={w}
 H={h}
 LeftMouseDownAction=[!SetVariable SwipeX0 "$MouseX$"][!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY0 "$MouseY$"][!SetVariable SwipeY1 "$MouseY$"][!SetVariable SwipeOn 1][!UpdateMeasure mSwipeAge]
-LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY1 "$MouseY$"][!UpdateMeasure mSwipe][!UpdateMeasure mTzTap][!SetVariable SwipeOn 0]
+LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY1 "$MouseY$"][!UpdateMeasure mSwipe][!UpdateMeasure mTzTap]#XTAP#[!SetVariable SwipeOn 0]
 """)
             continue
         if kind == "button" and d.get("action") == "open":
@@ -887,7 +892,9 @@ H={h - 1}
 """)
 
     # ---- text
+    own.cur = None
     for i, r in enumerate(g["runs"]):
+        own.cur = r.get("group")
         nm = f"t{i}"
         col = rgba(r["color"])
         # its colour in each theme: col_<meter>1 (dark) / col_<meter>0 (light); a warning changes both
@@ -1056,6 +1063,8 @@ Hidden=(1-#Clock12#)
 DynamicVariables=1
 """)
 
+    own.cur = None
+
     # ---- auto-switch to the gaming page while a game is focused (settings: autoswitch.json)
     auto = None
     ap_ = data_src("autoswitch.json")
@@ -1221,6 +1230,16 @@ RefreshMinutes={int(loc.get("refresh_minutes", 15))}
     # ---- paging: swiping left/right loads the next/previous page (.ini) of this config
     n = len(pages)
     swipe = ""
+    expands = [e for e in g.get("expands", []) if any(gr["name"] == e["group"] and gr.get("show") == "expand" for gr in groups)]
+    XTAP = "[!UpdateMeasure mXTap]" if expands else ""
+    if n <= 1 and expands:
+        # one page: no swipe, but a tap still opens and closes the drawers
+        swipe = ('LeftMouseDownAction=[!SetVariable SwipeX0 "$MouseX$"][!SetVariable SwipeX1 "$MouseX$"]'
+                 '[!SetVariable SwipeY0 "$MouseY$"][!SetVariable SwipeY1 "$MouseY$"][!SetVariable SwipeOn 1]\n'
+                 'LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY1 "$MouseY$"]'
+                 '[!UpdateMeasure mXTap][!SetVariable SwipeOn 0]\n')
+        variables.update({"SwipeX0": "0", "SwipeX1": "0", "SwipeY0": "0", "SwipeY1": "0", "SwipeOn": "0",
+                          "SwipeMin": str(round(150 * scale))})
     if n > 1:
         nxt, prv = pages[(index + 1) % n], pages[(index - 1) % n]
         # Windows doesn't always deliver the touch release (a left-to-right swipe on the Y70 sends only the
@@ -1231,7 +1250,7 @@ RefreshMinutes={int(loc.get("refresh_minutes", 15))}
                  '[!SetVariable SwipeY0 "$MouseY$"][!SetVariable SwipeY1 "$MouseY$"]'
                  '[!SetVariable SwipeOn 1][!UpdateMeasure mSwipeAge]\n'
                  'LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY1 "$MouseY$"]'
-                 '[!UpdateMeasure mSwipe][!SetVariable SwipeOn 0]\n')
+                 '[!UpdateMeasure mSwipe]' + XTAP + '[!SetVariable SwipeOn 0]\n')
         variables.update({"SwipeX0": "0", "SwipeX1": "0", "SwipeY0": "0", "SwipeY1": "0", "SwipeOn": "0",
                           "SwipeMin": str(round(150 * scale)), "SwipeUpMin": str(round(400 * scale))})
         up = (f'IfCondition3=(#SwipeOn# = 1) && (#SwipeY0# - #SwipeY1# > #SwipeUpMin#) && (Abs(mSwipe) < #SwipeMin#)\n'
@@ -1301,7 +1320,7 @@ DynamicVariables=1
 IfCondition=mTzBack >= {tz["seconds"]}
 IfTrueAction=[!SetVariable ClockAlt 0][!SetVariable ClockTZ local]{to_local}{refresh}
 """)
-            meters.extend(tz_area)
+            meters.extend(a.replace("#XTAP#", XTAP) for a in tz_area)
         r_dot, gap = 9 * scale, 40 * scale
         cx0, cy = W / 2 - gap * (n - 1) / 2, H - 50 * scale
         shapes = "\n".join(
@@ -1567,6 +1586,55 @@ Log={rt("autoswitch.log")}
     # group's area joins the Rainmeter group. data-show="playing" groups start hidden; np.lua shows them while
     # something is playing.
     idle_groups = []
+    drawers = []                          # data-show="expand": each drawer's sections, drawn last (on top)
+    if expands:
+        xg = {e["group"] for e in expands}
+        names_of = lambda sec: re.findall(r"(?m)^\[([^\]]+)\]", sec)
+
+        def mine(sec):
+            return next((own.of[nm] for nm in names_of(sec) if own.of.get(nm) in xg), None)
+
+        for lst in (meters, buttons):
+            keep = []
+            for sec in lst:
+                gname = mine(sec)
+                if gname:
+                    drawers.append(sec.rstrip("\n") + f"\nGroup={gname}\nHidden=1\n")
+                else:
+                    keep.append(sec)
+            lst[:] = keep
+        groups_x = [gr for gr in groups if gr["name"] in xg]
+        groups = [gr for gr in groups if gr["name"] not in xg]
+        # each drawer's picture first (under its values); it takes the taps on it, so the panels underneath don't
+        # (a meter's own mouse actions get $MouseX$/$MouseY$ from its corner: the drawer's place is added back)
+        for gr in reversed(groups_x):
+            tap_area = swipe.replace('"$MouseX$"', f'"($MouseX$+{gr["x"]})"').replace('"$MouseY$"', f'"($MouseY$+{gr["y"]})"')
+            drawers.insert(0, f"[group_{gr['name']}]\nMeter=Image\nImageName={ti('group_' + gr['name'])}\nX={gr['x']}\nY={gr['y']}\n"
+                              f"W={gr['w']}\nH={gr['h']}\nGroup={gr['name']}\nHidden=1\nDynamicVariables=1\n{tap_area}")
+        # a tap (released within SwipeMin of the press): on an expandable panel, opens its drawer (one at a time);
+        # anywhere but the open drawer, closes it. XOpen: the open drawer (1..), 0 none. mXAge closes it after a while.
+        gbox = {gr["name"]: gr for gr in groups_x}
+        close_all = "".join(f"[!HideMeterGroup {e['group']}]" for e in expands) + "[!SetVariable XOpen 0][!Redraw]"
+        inside = lambda x, y, w, h: (f"(#SwipeX0# >= {round(x)}) && (#SwipeX0# <= {round(x + w)}) && "
+                                     f"(#SwipeY0# >= {round(y)}) && (#SwipeY0# <= {round(y + h)})")
+        conds = []
+        for j, e in enumerate(expands, 1):
+            gr = gbox[e["group"]]
+            conds.append((f"(mXTap = 1) && (#XOpen# = 0) && {inside(e['x'], e['y'], e['w'], e['h'])}",
+                          f"[!SetVariable XOpen 0][!UpdateMeasure mXAge][!SetVariable XOpen {j}]"
+                          f"[!ShowMeterGroup {e['group']}][!UpdateMeterGroup {e['group']}][!Redraw]"))
+            # the drawer's own box (its group's picture has room for its shadow around it)
+            ib = gr["inner"]
+            conds.append((f"(mXTap = 1) && (#XOpen# = {j}) && (({inside(ib['x'], ib['y'], ib['w'], ib['h'])}) = 0)",
+                          close_all))
+        variables.update({"XOpen": "0", "XSeconds": str(int(stage_attr(design, "data-expand-seconds") or 30))})
+        measures.append("[mXTap]\nMeasure=Calc\n"
+                        "Formula=#SwipeOn# * (Abs(#SwipeX1#-#SwipeX0#) < #SwipeMin#) * (Abs(#SwipeY1#-#SwipeY0#) < #SwipeMin#)\n"
+                        "DynamicVariables=1\nUpdateDivider=-1\nIfConditionMode=1\n"
+                        + "".join(f"IfCondition{'' if q == 0 else q + 1}={c}\nIfTrueAction{'' if q == 0 else q + 1}={a}\n"
+                                  for q, (c, a) in enumerate(conds))
+                        + f"\n[mXAge]\n; the seconds a drawer has been open\nMeasure=Calc\nFormula=#XOpen# > 0 ? mXAge + 1 : 0\n"
+                        f"DynamicVariables=1\nIfCondition=mXAge >= #XSeconds#\nIfTrueAction={close_all}\n")
     if groups:
         def tag(sec):
             m = re.search(r"^X=(-?\d+)\s*$.*?^Y=(-?\d+)\s*$", sec, re.M | re.S)
@@ -1677,13 +1745,40 @@ H={H}
 
 {chr(10).join(sensor_ms)}
 {chr(10).join(measures)}
-{chr(10).join(meters + buttons)}"""
+{chr(10).join(meters + buttons + drawers)}"""
     # Rainmeter resolves #@# to the config root's @Resources; keep everything inside this skin folder instead
     ini = ini.replace("#@#", f"#CURRENTPATH#res\\{name}\\")
     with open(os.path.join(out, f"{name}.ini"), "w", encoding="utf-16") as fh:
         fh.write(ini)
     print(f"Built page {index + 1}/{len(pages)} {os.path.join(out, name + '.ini')}  ({len(g['runs'])} text, {len(g['meters'])} meters, {len(raw)} HWiNFO sensors)")
     return name
+
+
+class Owner:
+    """which data-group each meter section was made for: cur while a slot's sections are added, of[section]"""
+    def __init__(self):
+        self.cur, self.of = None, {}
+
+
+class Sections(list):
+    """a list of ini sections that notes, for each section added, the data-group its slot is in (Owner.cur)"""
+    def __init__(self, own):
+        super().__init__()
+        self.own = own
+
+    def append(self, sec):
+        if self.own.cur:
+            for nm in re.findall(r"(?m)^\[([^\]]+)\]", sec):
+                self.own.of[nm] = self.own.cur
+        super().append(sec)
+
+
+def stage_attr(design, attr):
+    """an attribute of the design's <div id="stage"> (None if it hasn't one)"""
+    with open(design, encoding="utf-8") as fh:
+        m = re.search(r'<div id="stage"[^>]*', fh.read())
+    a = m and re.search(attr + r'="([^"]*)"', m.group(0))
+    return a.group(1) if a else None
 
 
 def build_pages(designs, size=None, skins=None, config="Screen"):

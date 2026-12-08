@@ -57,7 +57,7 @@ const MK = {};
         doc.querySelectorAll('[data-mk]').forEach(el => {
           const cs = doc.defaultView.getComputedStyle(el);
           out[el.dataset.mk] = { abs: cs.position === 'absolute', top: parseFloat(cs.top), left: parseFloat(cs.left),
-                                 h: el.offsetHeight, ch: parseFloat(cs.height) };
+                                 h: el.offsetHeight, w: el.offsetWidth, ch: parseFloat(cs.height) };
         });
         f.remove();
         resolve(out);
@@ -111,28 +111,78 @@ const MK = {};
     items.forEach(it => it.el.removeAttribute('data-mk'));
 
     const panels = items.filter(it => it.el.classList.contains('panel') && geo[it.k].abs)
-      .map(it => ({ it, top: geo[it.k].top, height: px(styleGet(it.el, 'height')) ?? geo[it.k].ch, out: geo[it.k].h }))
-      .sort((a, b) => a.top - b.top);
-    // the line between two panels: the middle of their gap
-    const bounds = panels.slice(1).map((p, i) => (panels[i].top + panels[i].out + p.top) / 2);
-    let prevEnd = 0;
-    page.panels = panels.map(p => {
+      .map(it => ({ it, top: geo[it.k].top, height: px(styleGet(it.el, 'height')) ?? geo[it.k].ch, out: geo[it.k].h,
+                    left: geo[it.k].left, w: geo[it.k].w }))
+      .sort((a, b) => a.top - b.top || a.left - b.left);
+    // rows: half-width panels side by side (overlapping in height) share one; the line between two rows is the
+    // middle of their gap, and within a row a piece goes to the panel it starts in from left to right
+    const rows = [];
+    panels.forEach((p, i) => {
+      const r = rows[rows.length - 1];
+      if (r && p.top < r.end) { r.list.push(i); r.end = Math.max(r.end, p.top + p.out); }
+      else rows.push({ top: p.top, end: p.top + p.out, list: [i] });
+    });
+    const bounds = rows.slice(1).map((r, i) => (rows[i].end + r.top) / 2);
+    const panelAt = g => {
+      const list = rows[bounds.filter(b => g.top >= b).length].list;
+      if (list.length === 1) return list[0];
+      const x = isNaN(g.left) ? 0 : g.left;
+      const hit = list.find(i => x >= panels[i].left - 1 && x < panels[i].left + panels[i].w);
+      if (hit !== undefined) return hit;
+      const dist = i => Math.abs(x - (panels[i].left + panels[i].w / 2));
+      return list.reduce((a, b) => (dist(b) < dist(a) ? b : a));
+    };
+    // gap: from the bottom of the row above; a panel beside the one before (in the same row): from the row's top
+    let rowTop = 0, rowEnd = 0;
+    page.panels = panels.map((p, i) => {
       const name = bannerName(p.it.comments);
+      const beside = rows.some(r => r.list.indexOf(i) > 0);
       const panel = {
-        id: id(), name: name || '', html: p.it.el.outerHTML, height: p.height, gap: p.top - prevEnd,
+        id: id(), name: name || '', html: p.it.el.outerHTML, height: p.height,
+        gap: beside ? p.top - rowTop : p.top - rowEnd, beside,
         notes: p.it.comments.filter(c => !bannerName([c])), blocks: [],
       };
-      prevEnd = p.top + p.height;
+      if (beside) rowEnd = Math.max(rowEnd, p.top + p.height);
+      else { rowTop = p.top; rowEnd = p.top + p.height; }
       return panel;
     });
+    // an expandable panel's drawer (<div data-group data-show="expand"> after the panels): its box and elements,
+    // placed from the box's top, which sits gap below the bottom of the panel it opens from
+    const drawerFor = it => {
+      const el = it.el;
+      if (!el.matches('[data-group][data-show="expand"]')) return null;
+      const i = panels.findIndex(p => p.it.el.getAttribute('data-expands') === el.dataset.group);
+      if (i < 0) return null;
+      const kids = [];
+      let cm = [];
+      el.childNodes.forEach(nd => {
+        if (nd.nodeType === 8) cm.push(`<!--${nd.data}-->`);
+        else if (nd.nodeType === 1) { kids.push({ el: nd, comments: cm }); cm = []; }
+      });
+      const bi = kids.findIndex(k => k.el.classList.contains('panel'));
+      if (bi < 0) return null;
+      const box = kids[bi].el, bt = px(styleGet(box, 'top')) ?? 0;
+      const p = panels[i];
+      const d = {
+        id: id(), group: el.dataset.group, name: 'Expanded', comments: it.comments, html: box.outerHTML,
+        height: px(styleGet(box, 'height')) ?? 300, gap: bt - (p.top + p.height), blocks: [],
+      };
+      kids.forEach((k, j) => {
+        if (j === bi) return;
+        d.blocks.push({ id: id(), html: k.el.outerHTML, comments: k.comments, rel: (px(styleGet(k.el, 'top')) ?? bt) - bt });
+      });
+      return { i, d };
+    };
     for (const it of items) {
       if (panels.some(p => p.it === it)) continue;
+      const dr = drawerFor(it);
+      if (dr) { page.panels[dr.i].drawer = dr.d; continue; }
       const g = geo[it.k];
       if (!page.panels.length || !g.abs || isNaN(g.top)) {
         page.free.push({ id: id(), html: it.el.outerHTML, comments: it.comments });
         continue;
       }
-      const i = bounds.filter(b => g.top >= b).length;
+      const i = panelAt(g);
       // before: written ahead of its panel's box, as in the source, so it stays under it (e.g. the music cover)
       page.panels[i].blocks.push({ id: id(), html: it.el.outerHTML, comments: it.comments, rel: g.top - panels[i].top,
                                    before: +it.k < +panels[i].it.k });
@@ -154,10 +204,10 @@ const MK = {};
   // ---------- writing a design ----------
   // mark: data-mk ids for the editor's preview (p<id> on panels, b<id> on blocks)
   MK.write = function (page, mark) {
-    const out = [];
+    const out = [], late = [], tops = MK.tops(page);
     let y = 0;
-    for (const p of page.panels) {
-      const top = Math.round(y + p.gap);
+    for (const [i, p] of page.panels.entries()) {
+      const top = tops[i];
       out.push('', `  <!-- ================= ${p.name.toUpperCase().replace(/-->/g, '')} ================= -->`);
       p.notes.forEach(c => out.push('  ' + c));
       const pe = toEl(p.html);
@@ -175,6 +225,29 @@ const MK = {};
       out.push('  ' + pe.outerHTML);
       p.blocks.filter(b => !b.before).forEach(block);
       y = top + p.height;
+      // its drawer: written after all the panels (so it's drawn over the ones below), from where this one ends
+      if (p.drawer) late.push([p.drawer, y]);
+    }
+    for (const [d, end] of late) {
+      const dt = Math.round(end + d.gap);
+      out.push('');
+      if (d.comments && d.comments.length) d.comments.forEach(c => out.push('  ' + c));
+      else out.push('  <!-- the expanded part of the panel above: opens on a tap on it (data-expands), over the panels below -->');
+      // data-open (the maker's preview only): shown without a tap, to edit it
+      out.push(`  <div data-group="${d.group}" data-show="expand"${mark && d.open ? ' data-open' : ''}>`);
+      const de = toEl(d.html);
+      styleSet(de, 'top', `${dt}px`);
+      styleSet(de, 'height', `${Math.round(d.height)}px`);
+      if (mark) de.setAttribute('data-mk', 'p' + d.id);
+      out.push('  ' + de.outerHTML);
+      for (const b of d.blocks) {
+        b.comments.forEach(c => out.push('  ' + c));
+        const be = toEl(b.html);
+        styleSet(be, 'top', `${Math.round(dt + b.rel)}px`);
+        if (mark) be.setAttribute('data-mk', 'b' + b.id);
+        out.push('  ' + be.outerHTML);
+      }
+      out.push('  </div>');
     }
     if (page.free.length) out.push('');
     for (const b of page.free) {
@@ -189,9 +262,16 @@ const MK = {};
   };
 
   // where each panel starts (design px)
+  // (a panel beside the one before starts gap below that row's top; the next row starts gap below the row's
+  // lowest bottom)
   MK.tops = function (page) {
-    let y = 0;
-    return page.panels.map(p => { const t = Math.round(y + p.gap); y = t + p.height; return t; });
+    let rowTop = 0, rowEnd = 0;
+    return page.panels.map((p, i) => {
+      const t = Math.round((p.beside && i ? rowTop : rowEnd) + p.gap);
+      if (p.beside && i) rowEnd = Math.max(rowEnd, t + p.height);
+      else { rowTop = t; rowEnd = t + p.height; }
+      return t;
+    });
   };
 
   // ---------- styles ----------

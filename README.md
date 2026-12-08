@@ -309,6 +309,11 @@ New slot options this page uses:
   separate layer instead of into the background. With `data-show="playing"`, the whole group (art, text,
   images and buttons) shows only while something is playing or paused. The group's children keep their
   page coordinates.
+- Expandable panels: `data-expands="x1"` on a panel, and `<div data-group="x1" data-show="expand">…</div>` (a
+  solid `.panel` box and its elements, in page coordinates, usually just below the panel). A tap on the panel
+  opens the drawer over the panels below; a tap on the panel again, or anywhere outside the drawer, closes it,
+  and so do 30 seconds (`data-expand-seconds` on the stage). One opens at a time, and a small ▾ on the panel
+  says it opens (`data-chevron="0"`: none). The Panel Maker makes these: a panel's "Expands" switch.
 
 ### Weather
 
