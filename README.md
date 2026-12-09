@@ -278,9 +278,14 @@ behind another tab, the browser's name is shown instead.
 
 When music starts playing, the screen switches to the music page by itself (`rainmeter/music.lua`, settings
 under `"music"` in `autoswitch.json`). Music means something is playing for `enter_seconds` and it's music: the
-player reports an album, it's a music app (Spotify, the YouTube Music app…), or a browser window shows YouTube
-Music. So a YouTube video doesn't trigger it (`"music_only": false` counts anything). Browsers show Windows only
-the visible tab's title, so a YouTube Music tab hidden behind another tab counts only for tracks with an album. Once nothing
+player reports an album, it's a music app (Spotify, the YouTube Music app…), or the browser tab playing it is a
+music site. Chrome and Edge report all their tabs as one player, so the watcher finds the tab by the track's name
+(reading the browser's tab titles, including tabs behind others; failing that, the tab marked "Audio playing"). So
+a YouTube video doesn't trigger it, even with YouTube Music open elsewhere (`"music_only": false` counts anything).
+The same setting decides what the now-playing pieces show: only music (an album, a music site such as YouTube
+Music, Spotify or SoundCloud in a browser, or an app that isn't a video player), so a YouTube or Twitch video shows
+"Nothing playing" and fetches no cover. `"sites": ["YouTube Music"]` narrows both to the sites (or apps, such as
+Spotify) listed, and nothing else counts, not even a player that reports an album. Once nothing
 has played for `exit_seconds` (default 30, so a short pause doesn't bounce the page), it goes back to the page
 you were on. If the player is closed, it goes back after `closed_seconds` (default 3) instead. Games come first: it never switches while a game is detected or the gaming page is showing, and
 after a game it returns to the music page if that's where you were. If you swipe away from the music page after
@@ -314,6 +319,14 @@ New slot options this page uses:
   opens the drawer over the panels below; a tap on the panel again, or anywhere outside the drawer, closes it,
   and so do 30 seconds (`data-expand-seconds` on the stage). One opens at a time, and a small ▾ on the panel
   says it opens (`data-chevron="0"`: none). The Panel Maker makes these: a panel's "Expands" switch.
+- Tap groups: `data-in="<group>"` on the elements that come and go (letters, digits and `_`), and
+  `data-tap="<group>"` on the element you tap, with `data-tap-do="toggle|show|hide"` (default toggle) and
+  `data-tap-seconds="5"` (after that it goes back to how it started; none or 0: it stays). A group starts hidden
+  unless every tap on it hides it. A tap on one of the group's own buttons starts the seconds again. The Panel
+  Maker sets these in an element's (or a ready-made group's) "Tap" fields, and shows every group to edit it. Saved
+  panels' MUSIC (ART) uses one: the controls show for 5 s when you tap the album art.
+- Static pieces placed on a live picture (a title, the circles behind buttons on the album art) are drawn over
+  the picture by the skin, as their own layer, instead of into the background under it.
 
 ### Weather
 

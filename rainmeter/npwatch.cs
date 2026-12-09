@@ -37,7 +37,7 @@ static class NpWatch
         var p = Wait(pick.TryGetMediaPropertiesAsync());
         curProps = p;
         curPlaying = pick.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-        curMusic = IsMusic(pick.SourceAppUserModelId, p.AlbumTitle);
+        curMusic = IsMusic(pick.SourceAppUserModelId, p.AlbumTitle, p.Title);
         return string.Join("\t", pick.GetPlaybackInfo().PlaybackStatus.ToString(),
             Clean(p.AlbumTitle), Clean(p.Title), Clean(p.Artist), curMusic ? "1" : "0");
     }
@@ -112,28 +112,104 @@ static class NpWatch
         return name;
     }
 
-    // Music rather than a video: the player reports an album, it's a music app, or (browsers report everything
-    // as music) a browser window shows YouTube Music. Chrome's window title is its visible tab's, so a YouTube
-    // Music tab behind another tab only counts when the track has an album.
-    static bool IsMusic(string app, string album)
+    // Music rather than a video: the player reports an album, it's a music app, or (browsers report every tab as
+    // the same player) the browser tab playing it is a music site. In order:
+    //  1. a window whose title has the track's name (an app, or a browser's visible tab) decides;
+    //  2. else the browser's tabs, read with UI Automation: the tab with the track's name decides (a YouTube
+    //     video's "<title> - YouTube" isn't music, whatever else is open); failing that, a tab Chrome marks
+    //     "Audio playing" on a music site counts, one on another site doesn't;
+    //  3. with no tab playing, a music site's own window (an installed app such as YouTube Music) counts.
+    // A decision by name holds for that track; the tab scan otherwise reruns every 5 s (it takes a few 100 ms).
+    // music-sites.txt next to this exe (autoswitch.json "music" "sites", one per line) narrows it to those sites
+    // only: then an album or another music app doesn't count either.
+    static readonly string[] MusicSites = { "YouTube Music", "Spotify", "SoundCloud", "Apple Music", "Deezer", "TIDAL", "Bandcamp" };
+    static string[] sites = MusicSites;
+    static bool IsMusicSite(string t) { return sites.Any(m => t.IndexOf(m, StringComparison.OrdinalIgnoreCase) >= 0); }
+    static string musicTitle;           // the track the next three are about
+    static bool musicDecided, musicGuess;
+    static DateTime nextTabScan;
+
+    static string[] ListedSites()
     {
-        if (!string.IsNullOrEmpty(album)) return true;
+        try
+        {
+            string f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "music-sites.txt");
+            if (File.Exists(f))
+            {
+                var a = File.ReadAllLines(f, Encoding.UTF8).Select(s => s.Trim()).Where(s => s != "").ToArray();
+                if (a.Length > 0) return a;
+            }
+        }
+        catch (Exception) { }
+        return null;
+    }
+
+    static bool IsMusic(string app, string album, string title)
+    {
+        var listed = ListedSites();
+        sites = listed ?? MusicSites;
         app = (app ?? "").ToLowerInvariant();
-        if (app.Contains("spotify") || app.Contains("cinhimbnkkaeohfgghhklpknlkffjgod") || app.Contains("zunemusic")
-            || app.Contains("itunes") || app.Contains("applemusic") || app.Contains("tidal") || app.Contains("deezer")
-            || app.Contains("amazon music") || app.Contains("foobar") || app.Contains("musicbee") || app.Contains("aimp"))
-            return true;
-        bool found = false;
+        if (listed != null)
+        {
+            // the YouTube Music and Spotify apps say who they are; anything else is found by its window or tab
+            if (app.Contains("cinhimbnkkaeohfgghhklpknlkffjgod")) return IsMusicSite("YouTube Music");
+            if (app.Contains("spotify")) return IsMusicSite("Spotify");
+        }
+        else
+        {
+            if (!string.IsNullOrEmpty(album)) return true;
+            if (app.Contains("spotify") || app.Contains("cinhimbnkkaeohfgghhklpknlkffjgod") || app.Contains("zunemusic")
+                || app.Contains("itunes") || app.Contains("applemusic") || app.Contains("tidal") || app.Contains("deezer")
+                || app.Contains("amazon music") || app.Contains("foobar") || app.Contains("musicbee") || app.Contains("aimp"))
+                return true;
+        }
+        if (string.IsNullOrEmpty(title)) return false;
+        if (title != musicTitle) { musicTitle = title; musicDecided = musicGuess = false; nextTabScan = DateTime.MinValue; }
+        if (musicDecided) return musicGuess;
+
+        int withTrack = 0;          // 0: no window shows the track, 1: one does and it's music, 2: one does and it isn't
+        bool musicWindow = false;
         EnumWindows((h, l) =>
         {
             if (!IsWindowVisible(h)) return true;
             var sb = new StringBuilder(512);
             GetWindowText(h, sb, sb.Capacity);
             string t = sb.ToString();
-            if (t.Contains("YouTube Music") || t.Contains("Spotify") || t.Contains("SoundCloud")) { found = true; return false; }
+            bool music = IsMusicSite(t);
+            if (t.Contains(title)) { withTrack = music ? 1 : 2; return false; }
+            if (music) musicWindow = true;
             return true;
         }, IntPtr.Zero);
-        return found;
+        if (withTrack != 0) { musicDecided = true; return musicGuess = withTrack == 1; }
+
+        if (DateTime.Now < nextTabScan) return musicGuess;
+        nextTabScan = DateTime.Now.AddSeconds(5);
+        bool audibleMusic = false, audibleOther = false;
+        foreach (string tab in BrowserTabs())
+        {
+            if (tab.Contains(title)) { musicDecided = true; return musicGuess = IsMusicSite(tab); }
+            if (tab.Contains("Audio playing")) { if (IsMusicSite(tab)) audibleMusic = true; else audibleOther = true; }
+        }
+        return musicGuess = audibleMusic || (!audibleOther && musicWindow);
+    }
+
+    // the tab titles of every Chrome / Edge window (they share Chrome's window class)
+    static System.Collections.Generic.List<string> BrowserTabs()
+    {
+        var names = new System.Collections.Generic.List<string>();
+        try
+        {
+            var AE = System.Windows.Automation.AutomationElement.RootElement;
+            var isBrowser = new System.Windows.Automation.PropertyCondition(
+                System.Windows.Automation.AutomationElement.ClassNameProperty, "Chrome_WidgetWin_1");
+            var isTab = new System.Windows.Automation.PropertyCondition(
+                System.Windows.Automation.AutomationElement.ControlTypeProperty, System.Windows.Automation.ControlType.TabItem);
+            foreach (System.Windows.Automation.AutomationElement w in AE.FindAll(System.Windows.Automation.TreeScope.Children, isBrowser))
+                foreach (System.Windows.Automation.AutomationElement t in w.FindAll(System.Windows.Automation.TreeScope.Descendants, isTab))
+                    names.Add(t.Current.Name ?? "");
+        }
+        catch (Exception) { }
+        return names;
     }
 
     delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);

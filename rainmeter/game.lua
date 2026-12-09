@@ -83,7 +83,8 @@ end
 -- closed; Gaming switched to Home as Rainmeter started), so a page waits until it has been loaded for SETTLE
 -- seconds before it switches. os.clock() is the time since Rainmeter started.
 local SETTLE = 2
-local function settled() return os.clock() - LOADEDAT >= SETTLE end
+-- (and once a swipe has started leaving the page: a switch from the page being unloaded crashes Rainmeter too)
+local function settled() return not LEAVING and os.clock() - LOADEDAT >= SETTLE end
 
 local function runningKnown()
   if RUNFILE == '' then return nil end
@@ -93,7 +94,7 @@ local function runningKnown()
   return g ~= '' and g or nil
 end
 
--- ---- game info panel (name, Steam playtime, artwork) on the gaming page
+-- ---- game info panel (name, Steam playtime, artwork): on the gaming page and any page with a game panel
 local function setInfo(k, v) SKIN:Bang('!SetVariable', k, v or '') end
 
 -- the idle banner (and its animated controller, which is paused while a game's own banner shows)
@@ -223,9 +224,10 @@ function Update()
   local run = runningKnown()
   local load = SKIN:GetMeasure('v_GPULOAD'):GetValue()
   local s = readState()
-  -- the game the gaming page shows when you came here yourself: a known game, or a focused app that passes the same
-  -- checks as auto-switching (not just any app drawing frames, e.g. a launcher's or wallpaper app's settings window)
-  if THIS == GAMEPAGE then updateInfo(s, (game and (KNOWN[game] or newGame(game, load)) and game) or run) end
+  -- the game a page with a game panel shows (the gaming page, or any page with GAME_* slots, e.g. one you swiped back
+  -- to while a game runs): a known game, or a focused app that passes the same checks as auto-switching (not just any
+  -- app drawing frames, e.g. a launcher's or wallpaper app's settings window)
+  if THIS == GAMEPAGE or INFOARGS ~= '' then updateInfo(s, (game and (KNOWN[game] or newGame(game, load)) and game) or run) end
   if not settled() then return hot end
 
   if THIS ~= GAMEPAGE then
@@ -293,6 +295,7 @@ end
 
 -- called by the swipe actions just before changing page
 function Swiped()
+  LEAVING = true
   local s = readState()
   if THIS == GAMEPAGE and s.auto == '1' then
     writeState({ ret = '', auto = '0', game = '', dismissed = s.game, last = THIS })

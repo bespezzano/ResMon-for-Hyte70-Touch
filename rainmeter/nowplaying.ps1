@@ -41,8 +41,8 @@ function Get-Source([string]$id) {
 
 # Music in a browser tab reaches Windows as just "Chrome" (or Edge, Firefox): the media controls don't say which
 # site. The browser's window titles do (the active tab's title, e.g. "YouTube Music" or "Song - YouTube"), so the
-# site is taken from them; a window whose title also has the track's name wins. If the music tab isn't the active
-# tab in its window, the browser's name stays.
+# site is taken from them; a window whose title also has the track's name wins. If no window shows the track (its
+# tab is behind another), the browser's tab titles are read instead.
 Add-Type @"
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
 public static class ResMonTitles {
@@ -66,6 +66,23 @@ public static class ResMonTitles {
   }
 }
 "@
+# every Chrome / Edge tab's title (UI Automation; a few 100 ms, so kept for 5 s per track)
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$TabScan = @{ Track = $null; At = [datetime]::MinValue; Tabs = @() }
+function Get-BrowserTabs([string]$track) {
+  if ($TabScan.Track -eq $track -and ((Get-Date) - $TabScan.At).TotalSeconds -lt 5) { return $TabScan.Tabs }
+  $names = @()
+  try {
+    $AE = [System.Windows.Automation.AutomationElement]
+    $isBrowser = New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'Chrome_WidgetWin_1')
+    $isTab = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
+    foreach ($w in $AE::RootElement.FindAll('Children', $isBrowser)) {
+      foreach ($t in $w.FindAll('Descendants', $isTab)) { $names += [string]$t.Current.Name }
+    }
+  } catch { }
+  $TabScan.Track = $track; $TabScan.At = Get-Date; $TabScan.Tabs = $names
+  return $names
+}
 $Browsers = @{ Chrome = 'chrome'; Edge = 'msedge'; Firefox = 'firefox' }
 $Sites = 'YouTube Music', 'YouTube', 'Spotify', 'SoundCloud', 'Apple Music', 'Deezer', 'TIDAL', 'Bandcamp', 'Twitch'
 function Get-Site([string]$browser, [string]$track) {
@@ -73,10 +90,35 @@ function Get-Site([string]$browser, [string]$track) {
   if (-not $ids) { return $browser }
   $titles = @([ResMonTitles]::Of([int[]]$ids))
   if ($track) { $titles = @($titles | Where-Object { $_.Contains($track) }) + @($titles | Where-Object { -not $_.Contains($track) }) }
+  if ($track -and -not ($titles | Where-Object { $_.Contains($track) })) {
+    # the tab isn't the visible one in its window: find it among the tabs (or the one playing audio), so a
+    # YouTube Music window elsewhere doesn't make a YouTube video count as music
+    $tabs = Get-BrowserTabs $track
+    $hit = @($tabs | Where-Object { $_.Contains($track) })
+    if (-not $hit) { $hit = @($tabs | Where-Object { $_ -like '*Audio playing*' }) }
+    if ($hit) { $titles = $hit }
+  }
   foreach ($t in $titles) {
     foreach ($site in $Sites) { if ($t -match "(^|\W)$([regex]::Escape($site))(\W|$)") { return $site } }
   }
   return $browser
+}
+
+# Music, not a video: the player reports an album; or it's a music site in a browser (a browser whose site isn't
+# known, YouTube and Twitch are videos); or it's an app that isn't a video player.
+$MusicSites = 'YouTube Music', 'Spotify', 'SoundCloud', 'Apple Music', 'Deezer', 'TIDAL', 'Bandcamp'
+$VideoApps = 'YouTube', 'Twitch', 'Chrome', 'Edge', 'Firefox', 'ZuneVideo', 'Netflix', 'PrimeVideo', 'Disney', 'vlc',
+             'mpc-hc', 'mpc-hc64', 'mpc-be', 'PotPlayer', 'PotPlayerMini64'
+# music-sites.txt next to this script (autoswitch.json "music" "sites") narrows it to those sites (or apps) only
+$Listed = @(Get-Content -Encoding UTF8 (Join-Path $PSScriptRoot 'music-sites.txt') -ErrorAction SilentlyContinue |
+  ForEach-Object { $_.Trim() } | Where-Object { $_ })
+function Test-Music([string]$source, [string]$album) {
+  if ($Listed.Count -gt 0) { foreach ($s in $Listed) { if ($source -like "*$s*") { return $true } }; return $false }
+  if ($album) { return $true }
+  if ($MusicSites -contains $source) { return $true }
+  if (-not $source) { return $false }
+  foreach ($v in $VideoApps) { if ($source -like "*$v*") { return $false } }
+  return $true
 }
 
 # album art, cropped square: darker at the top (for the header), fading out to transparent at the bottom
@@ -183,7 +225,7 @@ while ($true) {
   $play = @($sessions | Where-Object { $_.GetPlaybackInfo().PlaybackStatus -eq 'Playing' })
   $s = if ($play.Count -gt 0) { if ($cur -and ($play | Where-Object { $_.SourceAppUserModelId -eq $cur.SourceAppUserModelId })) { $cur } else { $play[0] } } else { $cur }
 
-  $info = [ordered]@{ STATUS = 'None'; NP_TITLE = ''; NP_ARTIST = ''; NP_ALBUM = ''; NP_SOURCE = ''; NP_ART = ''; POS = '0'; POSAT = '0'; DUR = '0' }
+  $info = [ordered]@{ STATUS = 'None'; NP_TITLE = ''; NP_ARTIST = ''; NP_ALBUM = ''; NP_SOURCE = ''; NP_ART = ''; POS = '0'; POSAT = '0'; DUR = '0'; MUSIC = '0' }
   $p = $null
   if ($s) {
     $p = Await ($s.TryGetMediaPropertiesAsync()) $TProps
@@ -201,6 +243,8 @@ while ($true) {
     if ($key -ne $siteKey -or $now -ge $siteAt) { $site = Get-Site $info.NP_SOURCE $info.NP_TITLE; $siteKey = $key; $siteAt = $now.AddSeconds(5) }
     $info.NP_SOURCE = $site
   }
+  # music or a video (MUSIC=1|0; the skin shows only music unless autoswitch.json's "music_only" is false)
+  $info.MUSIC = if (Test-Music $info.NP_SOURCE $info.NP_ALBUM) { '1' } else { '0' }
 
   if ($key -ne $shownKey) {
     if ($key -eq $candKey) { $candCount++ } else { $candKey = $key; $candCount = 1 }
@@ -216,12 +260,12 @@ while ($true) {
   if ($key -eq $shownKey) {
     $shown = $info
     if ($info.STATUS -eq 'Playing') { $playingAt = $now }
-    if ($info.NP_TITLE -and $info.NP_ARTIST -and $hiTried -ne "$key|$($info.NP_ALBUM)") {
+    if ($info.MUSIC -eq '1' -and $info.NP_TITLE -and $info.NP_ARTIST -and $hiTried -ne "$key|$($info.NP_ALBUM)") {
       $hiTried = "$key|$($info.NP_ALBUM)"
       $hi = Get-HiResArt $info.NP_TITLE $info.NP_ARTIST $info.NP_ALBUM
       if ($hi) { Save-NewArt $hi; $hiOk = $true }
     }
-    if (-not $hiOk -and $thumbTries -gt 0 -and $now -ge $thumbAt -and $p -and $p.Thumbnail) {
+    if ($info.MUSIC -eq '1' -and -not $hiOk -and $thumbTries -gt 0 -and $now -ge $thumbAt -and $p -and $p.Thumbnail) {
       $thumbTries--; $thumbAt = $now.AddSeconds(1)
       Save-NewArt (Read-Thumb $p.Thumbnail)
     }

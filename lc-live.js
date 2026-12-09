@@ -15,7 +15,10 @@
      data-today="1".."7" on a label (Monday 1 ... Sunday 7): on that weekday it takes data-today-color (on it or on
        an element around it) and data-today-weight (default 700, bold); a week strip of MON ... SUN
      data-expands="x1" on a panel + <div data-group="x1" data-show="expand">: a drawer that a tap on the panel
-       opens over the panels below (see the README) */
+       opens over the panels below (see the README)
+     data-in="<group>" on elements + data-tap="<group>" on another: a tap on that one shows, hides or toggles
+       (data-tap-do="show|hide|toggle", default toggle) the group's elements, and puts them back after
+       data-tap-seconds (0 or none: they stay). A group starts hidden unless every tap on it hides it. */
 (function () {
   'use strict';
   const num = (v, d) => (v === undefined || v === '' || isNaN(+v) ? d : +v);
@@ -387,21 +390,50 @@
     const c = el.closest('[data-today-color]'), w = el.closest('[data-today-weight]');
     return { color: c ? c.dataset.todayColor : '#FFB547', weight: w ? +w.dataset.todayWeight : 700 };
   }
-  function groupOf(el) { const g = el.closest('[data-group]'); return g ? g.dataset.group : undefined; }
-  // each group's area: everything inside it, plus room for shadows (pad: 40 px; 120 for a drawer, which floats)
-  function groupBoxes() {
-    return [...document.querySelectorAll('[data-group]')].map(g => {
-      const pad = g.dataset.show === 'expand' ? 120 : 40;
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      g.querySelectorAll('*').forEach(e => {
-        const b = box(e.getBoundingClientRect());
-        if (b.w <= 0 || b.h <= 0) return;
-        x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
-      });
-      const inner = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };   // without the room for shadows
-      x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(SW, x1 + pad); y1 = Math.min(SH, y1 + pad);
-      return { name: g.dataset.group, show: g.dataset.show, x: x0, y: y0, w: x1 - x0, h: y1 - y0, inner };
+  function groupOf(el) {
+    const g = el.closest('[data-group]'); if (g) return g.dataset.group;
+    const t = el.closest('[data-in]'); return t ? t.dataset.in : undefined;
+  }
+  // tap groups (data-in): their names, their elements, and whether each starts shown (every tap on it hides it)
+  const tapNames = () => [...new Set([...document.querySelectorAll('[data-in]')].map(e => e.dataset.in).filter(Boolean))];
+  const tapMembers = n => [...document.querySelectorAll('[data-in]')].filter(e => e.dataset.in === n);
+  const tapsOn = n => [...document.querySelectorAll('[data-tap]')].filter(e => e.dataset.tap === n);
+  const startsShown = n => tapsOn(n).every(e => e.dataset.tapDo === 'hide');   // (a group no tap acts on shows)
+  // the slots the skin draws as meters (their order: build_skin.py's meter numbers)
+  const METER_SEL = '[data-lc="arc"],[data-lc="bar"],[data-lc="slider"],[data-lc="chart"],[data-lc="icon"],[data-lc="image"][data-sensor],[data-lc="button"],[data-lc="visualizer"],[data-lc="marker"],[data-lc="toggle"]';
+  // static pieces on a live picture (album art: a title, the circles behind buttons) would be drawn under it, as
+  // part of the background: for the skin they become a group of their own, drawn over the picture
+  const overOf = {};   // an overlay group -> its picture
+  function markOverlays() {
+    [...stage.children].forEach((img, i) => {
+      if (!img.matches('[data-lc="image"][data-sensor]')) return;
+      const r = img.getBoundingClientRect();
+      for (let s = img.nextElementSibling; s; s = s.nextElementSibling) {
+        if (s.matches('.panel, [data-in], [data-group], [data-lc]:not([data-lc="label"])')) continue;
+        const b = s.getBoundingClientRect();
+        if (b.left >= r.left && b.left < r.right && b.top >= r.top && b.top < r.bottom) { s.dataset.in = `over${i}`; overOf[`over${i}`] = img; }
+      }
     });
+  }
+  // each group's area: everything inside it, plus room for shadows (pad: 40 px; 120 for a drawer, which floats)
+  function areaOf(els, pad) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    els.forEach(e => {
+      const b = box(e.getBoundingClientRect());
+      if (b.w <= 0 || b.h <= 0) return;
+      x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+    });
+    const inner = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };   // without the room for shadows
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(SW, x1 + pad); y1 = Math.min(SH, y1 + pad);
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, inner };
+  }
+  function groupBoxes() {
+    return [...document.querySelectorAll('[data-group]')].map(g =>
+      Object.assign({ name: g.dataset.group, show: g.dataset.show }, areaOf(g.querySelectorAll('*'), g.dataset.show === 'expand' ? 120 : 40)))
+      // tap groups: show "tap" (starts hidden) or "tap-shown"
+      .concat(tapNames().map(n => Object.assign({ name: n, show: startsShown(n) ? 'tap-shown' : 'tap',
+          over: overOf[n] ? [...document.querySelectorAll(METER_SEL)].indexOf(overOf[n]) : undefined },
+        areaOf(tapMembers(n).flatMap(e => [e, ...e.querySelectorAll('*')]), 40))));
   }
   function exportGeometry() {
     const runs = [], hide = new Set();
@@ -420,13 +452,17 @@
       }
     });
     hide.forEach(el => { el.style.visibility = 'hidden'; });
-    const meters = [...document.querySelectorAll('[data-lc="arc"],[data-lc="bar"],[data-lc="slider"],[data-lc="chart"],[data-lc="icon"],[data-lc="image"][data-sensor],[data-lc="button"],[data-lc="visualizer"],[data-lc="marker"],[data-lc="toggle"]')]
+    const meters = [...document.querySelectorAll(METER_SEL)]
       .map(el => Object.assign(box(el.getBoundingClientRect()), { kind: el.dataset.lc, d: Object.assign({}, el.dataset), group: groupOf(el) }));
     const s = document.createElement('script'); s.type = 'application/json'; s.id = 'lc-geom';
     // expandable panels: a tap on one opens its drawer
     const expands = [...document.querySelectorAll('[data-expands]')]
       .map(p => Object.assign(box(p.getBoundingClientRect()), { group: p.dataset.expands }));
-    s.textContent = JSON.stringify({ width: SW, height: SH, runs, meters, groups: GROUPS, expands }); document.body.appendChild(s);
+    // tap actions: the element's area, the group it acts on, what it does and the seconds until it's put back
+    const taps = [...document.querySelectorAll('[data-tap]')].filter(e => e.dataset.tap)
+      .map(e => Object.assign(box(e.getBoundingClientRect()), { group: e.dataset.tap, do: e.dataset.tapDo || 'toggle',
+        seconds: num(e.dataset.tapSeconds, 0), shown: startsShown(e.dataset.tap) }));
+    s.textContent = JSON.stringify({ width: SW, height: SH, runs, meters, groups: GROUPS, expands, taps }); document.body.appendChild(s);
   }
   // expandable panels (data-expands="<group>"): a small ▾ at the bottom of the panel says it opens
   // (data-chevron="0": none)
@@ -442,7 +478,7 @@
   });
   let GROUPS = [];
   if (MODE) {
-    fit(); GROUPS = groupBoxes();
+    fit(); markOverlays(); GROUPS = groupBoxes();
     if (ONLY) {
       document.documentElement.style.background = document.body.style.background = 'transparent';
       stage.style.background = 'none'; stage.style.visibility = 'hidden';
@@ -480,6 +516,7 @@
     // markers move with a value, so the skin draws them; keep them out of the background image
     document.querySelectorAll('[data-lc="marker"]').forEach(m => { m.style.visibility = 'hidden'; });
     document.querySelectorAll('[data-group]').forEach(g => { g.style.visibility = g.dataset.group === ONLY ? 'visible' : 'hidden'; });
+    document.querySelectorAll('[data-in]').forEach(g => { g.style.visibility = g.dataset.in === ONLY ? 'visible' : 'hidden'; });
     exportGeometry();
     return;
   }
@@ -519,6 +556,39 @@
       });
       const g = p && drawers.find(d => d.dataset.group === p.dataset.expands);
       if (g) showX(g);
+    });
+  }
+  // tap groups, as on the screen: a tap on a data-tap element shows, hides or toggles its group, and after
+  // data-tap-seconds it goes back to how it started. The Panel Maker (data-no-taps) shows every group, to edit it.
+  const noTaps = document.documentElement.hasAttribute('data-no-taps');
+  const tapState = {}, tapTimer = {};
+  const setTap = (n, on) => {
+    tapState[n] = on;
+    tapMembers(n).forEach(e => { e.style.visibility = on || noTaps ? '' : 'hidden'; });
+  };
+  tapNames().forEach(n => setTap(n, startsShown(n)));
+  if (!noTaps && document.querySelector('[data-tap]')) {
+    document.addEventListener('click', e => {
+      const hit = [...document.querySelectorAll('[data-tap]')].filter(t => {
+        const r = t.getBoundingClientRect();
+        return t.dataset.tap && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      });
+      hit.forEach(t => {
+        const n = t.dataset.tap, d = t.dataset.tapDo || 'toggle';
+        const on = d === 'show' ? true : d === 'hide' ? false : !tapState[n];
+        setTap(n, on);
+        clearTimeout(tapTimer[n]);
+        const s = num(t.dataset.tapSeconds, 0), start = startsShown(n);
+        if (s > 0 && on !== start) tapTimer[n] = setTimeout(() => setTap(n, start), s * 1000);
+      });
+      // a tap on one of a shown group's own elements (its buttons) keeps it up for longer
+      tapNames().forEach(n => {
+        if (hit.some(t => t.dataset.tap === n) || !tapTimer[n]) return;
+        if (tapMembers(n).some(m => m.contains(e.target))) {
+          const t = tapsOn(n).find(x => num(x.dataset.tapSeconds, 0) > 0), start = startsShown(n);
+          if (t && tapState[n] !== start) { clearTimeout(tapTimer[n]); tapTimer[n] = setTimeout(() => setTap(n, start), num(t.dataset.tapSeconds, 0) * 1000); }
+        }
+      });
     });
   }
   window.addEventListener('resize', fit);

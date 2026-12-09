@@ -41,6 +41,32 @@ def data_src(name):
     return os.path.join(DATA, name)
 
 
+def music_only():
+    """1 when the now-playing slots show music only, not videos (autoswitch.json "music": {"music_only": false} shows
+    anything); the same setting decides what switches to the music page."""
+    try:
+        with open(data_src("autoswitch.json"), encoding="utf-8") as fh:
+            m = json.load(fh).get("music") or {}
+    except (OSError, ValueError):
+        m = {}
+    return 0 if m.get("music_only", True) is False else 1
+
+
+def write_music_sites(out):
+    """autoswitch.json "music": {"sites": ["YouTube Music"]} counts only those sites (or apps) as music, for the
+    auto-switch and the now-playing slots. Written to res\\music-sites.txt, one per line (empty: the usual music
+    sites and apps), which npwatch.exe and nowplaying.ps1 read next to themselves."""
+    try:
+        with open(data_src("autoswitch.json"), encoding="utf-8") as fh:
+            m = json.load(fh).get("music") or {}
+    except (OSError, ValueError):
+        m = {}
+    sites = [str(s).strip() for s in (m.get("sites") or []) if str(s).strip()]
+    os.makedirs(os.path.join(out, "res"), exist_ok=True)
+    with open(os.path.join(out, "res", "music-sites.txt"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("".join(s + "\n" for s in sites))
+
+
 def rt(name):
     """A data file as the skin uses it at run time."""
     return DATA_RT + name if PACKAGE else os.path.join(ROOT, name)
@@ -81,8 +107,10 @@ LABEL_SLOTS = 64
 
 # ---------------------------------------------------------------- helpers
 def rgba(c, alpha=255):
-    """CSS colour (#RGB[A], #RRGGBB[AA], rgb()/rgba()) -> (r,g,b,a)."""
+    """CSS colour (#RGB[A], #RRGGBB[AA], rgb()/rgba(), transparent) -> (r,g,b,a)."""
     c = c.strip()
+    if c.lower() in ("transparent", "none"):
+        return (0, 0, 0, 0)
     if c.startswith("#"):
         h = c[1:]
         if len(h) in (3, 4):
@@ -165,6 +193,8 @@ def bar_image(path, w, h, d):
     fill = d.get("fill") or ("btt" if h > w else "ltr")
     vertical = fill in ("btt", "ttb"); L = h if vertical else w
     blk = (L - (n - 1) * gap) / n if n > 1 else L
+    # data-radius (a solid bar): rounded corners, as lc-live.js draws them (edges smoothed over a pixel)
+    r = min(float(d.get("radius", 0) or 0), w / 2, h / 2) if n <= 1 else 0
     px = bytearray(w * h * 4)
     for y in range(h):
         for x in range(w):
@@ -172,6 +202,12 @@ def bar_image(path, w, h, d):
             if n > 1 and (a % (blk + gap)) > blk:
                 continue
             col = lerp(on, grad, a / L)
+            if r > 0:
+                cx = min(max(x + 0.5, r), w - r); cy = min(max(y + 0.5, r), h - r)
+                k = min(1.0, max(0.0, r + 0.5 - ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) ** 0.5))
+                if k <= 0:
+                    continue
+                col = (*col[:3], round(col[3] * k))
             i = (y * w + x) * 4
             px[i:i + 4] = bytes(col)
     write_png(path, w, h, px)
@@ -210,7 +246,8 @@ def compile_npwatch(out):
     fw, md = os.path.dirname(CSC), os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "System32", "WinMetadata")
     refs = [os.path.join(md, "Windows.Media.winmd"), os.path.join(md, "Windows.Foundation.winmd"),
             os.path.join(md, "Windows.Storage.winmd"), os.path.join(fw, "System.Runtime.dll"),
-            os.path.join(fw, "System.Drawing.dll")]
+            os.path.join(fw, "System.Drawing.dll"), os.path.join(fw, "WPF", "UIAutomationClient.dll"),
+            os.path.join(fw, "WPF", "UIAutomationTypes.dll")]
     if not all(os.path.exists(f) for f in [CSC] + refs):
         print("music auto-switch skipped: the .NET Framework C# compiler or Windows' media metadata is missing")
         return False
@@ -512,7 +549,7 @@ def build(design, size=None, out=None, pages=None, index=0, gear=False):
         for a in ("x", "y", "w", "h", "size", "clipW", "lineH", "ox", "oy"):
             if r.get(a) is not None:
                 r[a] *= k
-    for e in g.get("expands", []):
+    for e in g.get("expands", []) + g.get("taps", []):
         for a in ("x", "y", "w", "h"):
             e[a] *= k
     for mt in g["meters"]:
@@ -1087,6 +1124,7 @@ DynamicVariables=1
     # npwatch.exe reports the media status and which known game is running; game.lua and music.lua (re)start it
     watch = ""
     if (auto or music) and compile_npwatch(out):
+        write_music_sites(out)
         watch = ("Watcher=#CURRENTPATH#res\\npwatch.exe\nStatus=#CURRENTPATH#res\\npstatus.txt\n"
                  f"Known={rt('known-games.txt')}\nRunning=#CURRENTPATH#res\\running-game.txt\n"
                  f"History={rt('np-history')}\nFocus=#CURRENTPATH#res\\focus.txt\n")
@@ -1231,9 +1269,12 @@ RefreshMinutes={int(loc.get("refresh_minutes", 15))}
     n = len(pages)
     swipe = ""
     expands = [e for e in g.get("expands", []) if any(gr["name"] == e["group"] and gr.get("show") == "expand" for gr in groups)]
-    XTAP = "[!UpdateMeasure mXTap]" if expands else ""
-    if n <= 1 and expands:
-        # one page: no swipe, but a tap still opens and closes the drawers
+    # tap groups (data-in / data-tap): a tap on an element shows, hides or toggles a group of elements
+    taps = [t for t in g.get("taps", []) if re.fullmatch(r"\w+", t["group"])
+            and any(gr["name"] == t["group"] and gr.get("show") in TAPSHOW for gr in groups)]
+    XTAP = "[!UpdateMeasure mXTap]" if expands or taps else ""
+    if n <= 1 and (expands or taps):
+        # one page: no swipe, but a tap still opens and closes the drawers (and shows and hides tap groups)
         swipe = ('LeftMouseDownAction=[!SetVariable SwipeX0 "$MouseX$"][!SetVariable SwipeX1 "$MouseX$"]'
                  '[!SetVariable SwipeY0 "$MouseY$"][!SetVariable SwipeY1 "$MouseY$"][!SetVariable SwipeOn 1]\n'
                  'LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY1 "$MouseY$"]'
@@ -1432,6 +1473,7 @@ LeftMouseUpAction=[!SetVariable SwipeOn 0][!CommandMeasure mMonitor "Tap({i})"]
         # np.lua turns it into NP_* variables; MediaKey / Win7Audio handle the buttons and the volume
         for f in ("np.lua", "nowplaying.ps1"):
             copy_res(f, out)
+        write_music_sites(out)
         for k in np_:
             variables[k] = {"NP_TITLE": "Nothing playing", "NP_PLAYICON": "", "NP_VOLICON": "",
                             "NP_PROGRESS": "0", "NP_VOLPCT": "0"}.get(k, "")
@@ -1476,6 +1518,7 @@ HistoryRows={sum(1 for k in np_ if re.fullmatch(r"NP_H\d+_TITLE", k))}
 Light={1 if np_lite else 0}
 Status=#CURRENTPATH#res\\npstatus.txt
 IdleArt={idle_art}
+MusicOnly={music_only()}
 """)
 
     info_opt = ""
@@ -1587,6 +1630,9 @@ Log={rt("autoswitch.log")}
     # something is playing.
     idle_groups = []
     drawers = []                          # data-show="expand": each drawer's sections, drawn last (on top)
+    inside = lambda x, y, w, h: (f"(#SwipeX0# >= {round(x)}) && (#SwipeX0# <= {round(x + w)}) && "
+                                 f"(#SwipeY0# >= {round(y)}) && (#SwipeY0# <= {round(y + h)})")
+    conds = []                            # mXTap: what a tap (by where it landed) does
     if expands:
         xg = {e["group"] for e in expands}
         names_of = lambda sec: re.findall(r"(?m)^\[([^\]]+)\]", sec)
@@ -1615,9 +1661,6 @@ Log={rt("autoswitch.log")}
         # anywhere but the open drawer, closes it. XOpen: the open drawer (1..), 0 none. mXAge closes it after a while.
         gbox = {gr["name"]: gr for gr in groups_x}
         close_all = "".join(f"[!HideMeterGroup {e['group']}]" for e in expands) + "[!SetVariable XOpen 0][!Redraw]"
-        inside = lambda x, y, w, h: (f"(#SwipeX0# >= {round(x)}) && (#SwipeX0# <= {round(x + w)}) && "
-                                     f"(#SwipeY0# >= {round(y)}) && (#SwipeY0# <= {round(y + h)})")
-        conds = []
         for j, e in enumerate(expands, 1):
             gr = gbox[e["group"]]
             conds.append((f"(mXTap = 1) && (#XOpen# = 0) && {inside(e['x'], e['y'], e['w'], e['h'])}",
@@ -1628,28 +1671,82 @@ Log={rt("autoswitch.log")}
             conds.append((f"(mXTap = 1) && (#XOpen# = {j}) && (({inside(ib['x'], ib['y'], ib['w'], ib['h'])}) = 0)",
                           close_all))
         variables.update({"XOpen": "0", "XSeconds": str(int(stage_attr(design, "data-expand-seconds") or 30))})
+        measures.append(f"[mXAge]\n; the seconds a drawer has been open\nMeasure=Calc\nFormula=#XOpen# > 0 ? mXAge + 1 : 0\n"
+                        f"DynamicVariables=1\nIfCondition=mXAge >= #XSeconds#\nIfTrueAction={close_all}\n")
+    # tap groups: TapVis_<g> is the group's state now (1 shown), TapSec_<g> the seconds until it goes back to how it
+    # started (0: it stays), set by the tap that changed it; mTapAge_<g> counts them. A tap on one of the group's
+    # own buttons starts the count again.
+    tap_groups = {gr["name"]: gr for gr in groups if gr.get("show") in TAPSHOW}
+    for nm in sorted({t["group"] for t in taps}):
+        start = 1 if tap_groups[nm]["show"] == "tap-shown" else 0
+        variables.update({f"TapVis_{nm}": str(start), f"TapSec_{nm}": "0"})
+        back = (f"[!{'Show' if start else 'Hide'}MeterGroup {nm}][!SetVariable TapVis_{nm} {start}]"
+                f"[!UpdateMeterGroup {nm}][!Redraw]")
+        measures.append(f"[mTapAge_{nm}]\n; the seconds tap group {nm} has been {'hidden' if start else 'shown'}\n"
+                        f"Measure=Calc\nFormula=(#TapVis_{nm}# <> {start}) && (#TapSec_{nm}# > 0) ? mTapAge_{nm} + 1 : 0\n"
+                        f"DynamicVariables=1\nIfCondition=(mTapAge_{nm} >= #TapSec_{nm}#) && (#TapSec_{nm}# > 0)\n"
+                        f"IfTrueAction={back}\n")
+    for t in taps:
+        nm, sec_ = t["group"], int(t.get("seconds") or 0)
+        start = 1 if tap_groups[nm]["show"] == "tap-shown" else 0
+        # restart the count: back to the start state for a moment, so mTapAge_<g> reads 0
+        show = (f"[!SetVariable TapVis_{nm} {start}][!UpdateMeasure mTapAge_{nm}][!SetVariable TapSec_{nm} {sec_}]"
+                f"[!SetVariable TapVis_{nm} 1][!ShowMeterGroup {nm}][!UpdateMeterGroup {nm}][!Redraw]")
+        hide = (f"[!SetVariable TapVis_{nm} {start}][!UpdateMeasure mTapAge_{nm}][!SetVariable TapSec_{nm} {sec_}]"
+                f"[!SetVariable TapVis_{nm} 0][!HideMeterGroup {nm}][!Redraw]")
+        at = inside(t["x"], t["y"], t["w"], t["h"])
+        if t.get("do") == "show":
+            conds.append((f"(mXTap = 1) && {at}", show))
+        elif t.get("do") == "hide":
+            conds.append((f"(mXTap = 1) && {at}", hide))
+        else:
+            conds.append((f"(mXTap = 1) && (#TapVis_{nm}# = 0) && {at}", show))
+            conds.append((f"(mXTap = 1) && (#TapVis_{nm}# = 1) && {at}", hide))
+    if conds:
         measures.append("[mXTap]\nMeasure=Calc\n"
                         "Formula=#SwipeOn# * (Abs(#SwipeX1#-#SwipeX0#) < #SwipeMin#) * (Abs(#SwipeY1#-#SwipeY0#) < #SwipeMin#)\n"
                         "DynamicVariables=1\nUpdateDivider=-1\nIfConditionMode=1\n"
                         + "".join(f"IfCondition{'' if q == 0 else q + 1}={c}\nIfTrueAction{'' if q == 0 else q + 1}={a}\n"
-                                  for q, (c, a) in enumerate(conds))
-                        + f"\n[mXAge]\n; the seconds a drawer has been open\nMeasure=Calc\nFormula=#XOpen# > 0 ? mXAge + 1 : 0\n"
-                        f"DynamicVariables=1\nIfCondition=mXAge >= #XSeconds#\nIfTrueAction={close_all}\n")
+                                  for q, (c, a) in enumerate(conds)))
     if groups:
+        hidden_at_start = lambda gr: bool(gr.get("show")) and gr.get("show") != "tap-shown"
+
         def tag(sec):
+            # a tap group's elements are known by the slot they were made for (the group's area may hold others)
+            nm = next((own.of[s] for s in re.findall(r"(?m)^\[([^\]]+)\]", sec) if own.of.get(s) in tap_groups), None)
+            if nm:
+                gr = tap_groups[nm]
+                if "LeftMouseUpAction=" in sec and gr["show"] == "tap" and nm in {t["group"] for t in taps}:
+                    # one of the group's buttons: a tap on it keeps the group up for longer
+                    sec = sec.replace("LeftMouseUpAction=", f"LeftMouseUpAction=[!SetVariable TapVis_{nm} 0]"
+                                      f"[!UpdateMeasure mTapAge_{nm}][!SetVariable TapVis_{nm} 1]", 1)
+                return sec.rstrip("\n") + f"\nGroup={nm}\n" + ("Hidden=1\n" if hidden_at_start(gr) else "")
             m = re.search(r"^X=(-?\d+)\s*$.*?^Y=(-?\d+)\s*$", sec, re.M | re.S)
             if not m:
                 return sec
             px, py = int(m.group(1)), int(m.group(2))
             for gr in groups:
+                if gr["name"] in tap_groups:
+                    continue
                 if gr["x"] <= px <= gr["x"] + gr["w"] and gr["y"] <= py <= gr["y"] + gr["h"]:
                     return sec.rstrip("\n") + f"\nGroup={gr['name']}\n" + ("Hidden=1\n" if gr.get("show") else "")
             return sec
         meters[:] = [tag(sec) for sec in meters]
         buttons[:] = [tag(sec) for sec in buttons]
         for gr in reversed(groups):
+            if gr["name"] in tap_groups:
+                # a tap group's picture goes just under its first live meter (so over what's drawn before it,
+                # such as an album cover it sits on), else on top of the other meters
+                pic = (f"[group_{gr['name']}]\nMeter=Image\nImageName={ti('group_' + gr['name'])}\nX={gr['x']}\nY={gr['y']}\n"
+                       f"W={gr['w']}\nH={gr['h']}\nGroup={gr['name']}\n" + ("Hidden=1\n" if hidden_at_start(gr) else ""))
+                at = next((i for i, sec in enumerate(meters) if f"\nGroup={gr['name']}\n" in sec), len(meters))
+                if gr.get("over") is not None:
+                    # static pieces on a live picture (lc-live.js markOverlays): right over that picture
+                    at = next((i + 1 for i, sec in enumerate(meters) if sec.startswith(f"[img{gr['over']}]\n")), at)
+                meters.insert(at, pic)
+                continue
             meters.insert(0, f"[group_{gr['name']}]\nMeter=Image\nImageName={ti('group_' + gr['name'])}\nX={gr['x']}\nY={gr['y']}\n"
-                             f"W={gr['w']}\nH={gr['h']}\nGroup={gr['name']}\n" + ("Hidden=1\n" if gr.get("show") else ""))
+                             f"W={gr['w']}\nH={gr['h']}\nGroup={gr['name']}\n" + ("Hidden=1\n" if hidden_at_start(gr) else ""))
         idle_groups = [gr["name"] for gr in groups if gr.get("show") == "playing"]
         measures[:] = [sec.rstrip("\n") + f"\nIdleHide={','.join(idle_groups)}\n" if sec.startswith("[mNP]") else sec
                        for sec in measures]
@@ -1752,6 +1849,9 @@ H={H}
         fh.write(ini)
     print(f"Built page {index + 1}/{len(pages)} {os.path.join(out, name + '.ini')}  ({len(g['runs'])} text, {len(g['meters'])} meters, {len(raw)} HWiNFO sensors)")
     return name
+
+
+TAPSHOW = ("tap", "tap-shown")   # a tap group's data-show: starts hidden / shown
 
 
 class Owner:

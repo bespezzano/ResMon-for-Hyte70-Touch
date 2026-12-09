@@ -26,6 +26,7 @@ function Initialize()
   STATUSFILE = SELF:GetOption('Status')
   IDLEHIDE = SELF:GetOption('IdleHide')
   IDLEART = SELF:GetOption('IdleArt')   -- cover shown while nothing plays, or for a track without artwork
+  MUSICONLY = SELF:GetOption('MusicOnly', '1') == '1'   -- show music only, not videos
 end
 
 -- "Recently played": npwatch.exe keeps <History>\history.txt ("<unix time>\t<title>\t<artist>\t<thumbnail>",
@@ -102,9 +103,12 @@ local function read()
   -- video in some other tab. A paused item that isn't music and hasn't played while this page was open is
   -- left out.
   local key = (np.NP_TITLE or '') .. '|' .. (np.NP_ARTIST or '')
+  -- Only music shows (MusicOnly=1, autoswitch.json's "music_only"): a video (YouTube, Twitch, a video player) is
+  -- left out, playing or not; MUSIC comes from nowplaying.ps1 (or npwatch.exe in light mode).
   local isMusic = (np.NP_ALBUM or '') ~= '' or np.MUSIC == '1'
   if np.STATUS == 'Playing' then seen[key] = true end
-  if np.STATUS ~= 'Playing' and not isMusic and not seen[key] then np = { STATUS = 'None' } end
+  if MUSICONLY and not isMusic then np = { STATUS = 'None' }
+  elseif np.STATUS ~= 'Playing' and not isMusic and not seen[key] then np = { STATUS = 'None' } end
   local none = (np.STATUS or 'None') == 'None' or (np.NP_TITLE or '') == ''
   set('NP_TITLE', none and 'Nothing playing' or np.NP_TITLE)
   set('NP_ARTIST', none and 'Play something in YouTube Music, Spotify or any player' or np.NP_ARTIST)

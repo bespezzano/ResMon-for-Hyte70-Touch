@@ -1081,6 +1081,7 @@ function groupInspector(id) {
       h('button', { className: 'small', onclick: () => by(1 / 0.9) }, '+ 10 %')),
     h('p', { className: 'hint' }, 'Drag it in the preview, or nudge it with the arrow keys (Shift: 10 px). ' +
       'Double-click one of its elements to change that element on its own.'),
+    ...tapProps(mates, `g${id}tap`),
     h('div', { className: 'row' },
       h('button', { onclick: () => ungroup(id) }, 'Ungroup'),
       h('button', { className: 'danger', onclick: () => delGroup(id) }, 'Delete group')),
@@ -1088,6 +1089,42 @@ function groupInspector(id) {
       h('select', { onchange: e => e.target.value && moveToPanel(id, e.target.value) },
         h('option', { value: '' }, 'another panel…'), others.map(o => h('option', { value: o.id }, boxName(o)))))) : '',
   ];
+}
+
+// ---------- tap groups: a tap on one element shows, hides or toggles a group of others ----------
+// data-in="<group>" on the elements that come and go; data-tap="<group>" (+ data-tap-do, data-tap-seconds) on the
+// one that's tapped. On a ready-made group, the fields set all its pieces (the tap on the first one).
+const tapGroupNames = () => [...new Set([...MK.write(S.page).matchAll(/data-(?:in|tap)="(\w+)"/g)].map(m => m[1]))].sort();
+const cleanGroup = v => v.trim().replace(/\W+/g, '_');
+function tapProps(blocks, k) {
+  const els = blocks.map(b => MK.toEl(b.html)), first = els[0];
+  const setAll = (kk, fn, which) => edit(() => blocks.forEach((b, i) => {
+    if (which !== undefined && i !== which) return;
+    const e = MK.toEl(b.html); fn(e); b.html = e.outerHTML;
+  }), `${k}${kk}`);
+  const attr = (e, name, v) => (v === '' || v === null ? e.removeAttribute(name) : e.setAttribute(name, v));
+  const inG = first.getAttribute('data-in') || '', tapG = first.getAttribute('data-tap') || '';
+  const list = 'tapgroups';
+  const names = h('datalist', { id: list }, tapGroupNames().map(n => h('option', { value: n })));
+  const doV = tapG ? (first.getAttribute('data-tap-do') || 'toggle') : '';
+  return [h('div', { className: 'slot' }, h('div', { className: 'k' }, 'Tap'), names, h('div', { className: 'grid' },
+    field('In group', text(inG, v => setAll('in', e => attr(e, 'data-in', cleanGroup(v))),
+      { placeholder: 'none', list, title: 'A group of elements a tap on another element shows or hides (hidden until then)' })),
+    field('A tap on it', h('select', { onchange: e => {
+      const d = e.target.value;
+      setAll('do', x => {
+        if (!d) { ['data-tap', 'data-tap-do', 'data-tap-seconds'].forEach(a => x.removeAttribute(a)); return; }
+        x.setAttribute('data-tap-do', d);
+        if (!x.getAttribute('data-tap')) x.setAttribute('data-tap', tapGroupNames().find(n => n !== inG) || 'controls');
+      }, 0);
+      renderSide();
+    } }, [['', 'does nothing'], ['toggle', 'shows or hides'], ['show', 'shows'], ['hide', 'hides']]
+      .map(([v, t]) => h('option', { value: v, selected: v === doV }, t)))),
+    doV ? field('Group', text(tapG, v => setAll('tg', e => attr(e, 'data-tap', cleanGroup(v)), 0), { placeholder: 'controls', list })) : '',
+    doV ? field('Back after s', num(MK.px(first.getAttribute('data-tap-seconds')), 'stays',
+      v => setAll('ts', e => attr(e, 'data-tap-seconds', v ? String(v) : ''), 0))) : '',
+  ), h('p', { className: 'hint' }, 'Put the elements that come and go in a group (In group), then pick what a tap on ' +
+    'another element does to it. On the screen, a group starts hidden unless every tap on it hides it; here it always shows.'))];
 }
 
 function panelProps(id) {
@@ -1478,6 +1515,7 @@ function blockInspector(id) {
 
   // its group (a ready-made item): scaling, ungrouping and deleting it are on the group's own properties
   const g = groupOf(id);
+  if (!g) out.push(...tapProps([b], key('tap')));
   if (g) out.push(h('p', { className: 'hint' }, 'Part of ',
     h('button', { className: 'link', onclick: () => select({ t: 'group', id }) }, groupName(g)),
     '. Dragging and the arrow keys move just this element.'));

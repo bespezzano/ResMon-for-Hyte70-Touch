@@ -1,6 +1,6 @@
 -- music.lua: switches to the music page when music starts playing, and back when it stops. Runs on every page.
 -- npwatch.exe (started from here) writes Windows' media status to a small file; this reads it every second.
--- "Music" means the player reports an album, is a music app, or a browser window shows YouTube Music, so
+-- "Music" means the player reports an album, is a music app, or the browser tab playing it is a music site, so
 -- YouTube videos don't count (MusicOnly=0 counts anything).
 -- Games come first: it never leaves the gaming page or switches while a game is active. After switching, it
 -- goes back to the page you were on once nothing has played for ExitSeconds. Swiping away from an
@@ -49,7 +49,11 @@ function Initialize()
   CLOSE = tonumber(SELF:GetOption('ClosedSeconds', '3'))
   MUSICONLY = SELF:GetOption('MusicOnly', '1') == '1'
   hot, quiet, started = 0, 0, 0
+  -- a page never switches in its first seconds (while Rainmeter is still loading it) or after a swipe has started
+  -- leaving it: changing page then, as another page loads, crashes Rainmeter (as in game.lua)
+  LOADEDAT, SETTLE, LEAVING = os.clock(), tonumber(SELF:GetOption('SettleSeconds', '2')), false
 end
+local function settled() return not LEAVING and os.clock() - LOADEDAT >= SETTLE end
 
 -- npwatch.exe: "<status>\t<album>\t<title>\t<artist>\t<music 1|0>"
 -- returns: playing music?, its title, and whether the player is gone (closed, or Chrome fell back to a tab
@@ -96,6 +100,8 @@ function Update()
   -- a swipe-away lasts until the music stops (5 s, so a pause and play brings the page back)
   if s.dismissed == '1' and quiet >= 5 then s.dismissed = ''; writeState(s) end
 
+  if not settled() then hot = 0; return 0 end
+
   if THIS ~= MUSICPAGE then
     if THIS == GAMEPAGE then hot = 0; return 0 end
     if s.auto == '1' then
@@ -123,9 +129,12 @@ function Update()
 end
 
 -- called by the swipe actions just before changing page
+-- (leaving the music page while music plays dismisses it, whether it opened by itself or you went there: otherwise
+-- the page you swipe to would switch straight back)
 function Swiped()
+  LEAVING = true
   local s = readState()
-  if THIS == MUSICPAGE and s.auto == '1' then
+  if THIS == MUSICPAGE and (s.auto == '1' or nowPlaying()) then
     writeState({ ret = '', auto = '0', dismissed = '1' })
     log('swiped away from ' .. MUSICPAGE .. '; music dismissed until it stops')
   end
