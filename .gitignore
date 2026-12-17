@@ -28,3 +28,7 @@ designs/
 # Claude plan usage (rainmeter/claude_usage.py)
 claude-usage.json
 claude-usage.json.tmp
+# Home Assistant tiles (rainmeter/ha.ps1): the entities and address, and the states it saves
+ha-tiles.ini
+ha-states.txt
+ha-states.txt.tmp

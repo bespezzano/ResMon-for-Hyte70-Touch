@@ -12,6 +12,7 @@
     "enabled": true,
     "page": "music.html",
     "music_only": true,
+    "sites": ["YouTube Music"],
     "enter_seconds": 3,
     "exit_seconds": 30,
     "closed_seconds": 3

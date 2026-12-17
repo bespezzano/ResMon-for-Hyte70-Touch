@@ -143,6 +143,11 @@ def safe(key):
     return re.sub(r"[^A-Za-z0-9]", "_", key)
 
 
+def is_ha(key):
+    """A Home Assistant tile value (HA1_NAME, HA2_ON ...): set by ha.lua from ha.ps1."""
+    return re.match(r"HA\d+_", key) is not None
+
+
 def write_png(path, w, h, px):
     """px: bytearray of RGBA rows."""
     raw = b"".join(b"\0" + bytes(px[y * w * 4:(y + 1) * w * 4]) for y in range(h))
@@ -499,6 +504,23 @@ for (let f = 0; f < {frames}; f++) {{ const d = document.createElement('div'); d
     os.remove(tmp)
 
 
+# a font named after its weight ("Arial Black", "Bahnschrift SemiBold") has only that weight: the browser draws it
+# at that weight whatever the CSS asks, but Rainmeter would pick a thinner face of the family, so use the name's weight
+FACE_WEIGHTS = [("extra black", 950), ("ultra black", 950), ("black", 900), ("heavy", 900), ("extrabold", 800),
+                ("extra bold", 800), ("ultrabold", 800), ("ultra bold", 800), ("semibold", 600), ("semi bold", 600),
+                ("demibold", 600), ("demi bold", 600), ("bold", 700), ("medium", 500), ("semilight", 350),
+                ("semi light", 350), ("extralight", 200), ("extra light", 200), ("ultralight", 200), ("light", 300),
+                ("thin", 100), ("hairline", 100)]
+
+
+def face_weight(font):
+    name = (font or "").strip().lower()
+    for word, w in FACE_WEIGHTS:
+        if name.endswith(" " + word):
+            return w
+    return None
+
+
 def build(design, size=None, out=None, pages=None, index=0, gear=False):
     """gear: there's a settings page (swiping up opens it)."""
     design = os.path.abspath(design)
@@ -568,9 +590,13 @@ def build(design, size=None, out=None, pages=None, index=0, gear=False):
     game = {}                             # GAME_* keys (variables set by game.lua from gameinfo.ps1) -> image size
     np_ = {}                              # NP_* keys (now playing; variables set by np.lua) -> image size
     claude = set()                        # CLAUDE_* text keys (variables set by claude.lua)
+    ha = set()                            # HA<n>_* text keys (Home Assistant tiles; variables set by ha.lua)
+    ha_taps = False                       # data-action="ha": a tap on a tile switches it on or off
     today = {}                            # weekday labels (data-today): %w day -> [(meter, colour, its colour, weight, its weight)]
     buttons = Sections(own)               # touch buttons, drawn last so they sit on top of everything
     tz_area, tz, tz_day = [], None, []    # data-action="timezone": tap the clock to see another time zone
+    go_area = []                          # data-action="page" data-page="weather.html": a tap opens that page
+    tz_city = False                       # a TZ_CITY slot: the second clock's city shows there, not after the day
     anim_icons = []                       # animated weather icon slots (weather.json "animate_icons")
     img_pos = {}                          # data-lc="image" key -> (x, y, w, h) in skin px
     idle_anim = False                     # the gaming page's idle banner has an animated controller
@@ -625,6 +651,30 @@ W={w}
 H={h}
 LeftMouseDownAction=[!SetVariable SwipeX0 "$MouseX$"][!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY0 "$MouseY$"][!SetVariable SwipeY1 "$MouseY$"][!SetVariable SwipeOn 1][!UpdateMeasure mSwipeAge]
 LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY1 "$MouseY$"][!UpdateMeasure mSwipe][!UpdateMeasure mTzTap]#XTAP#[!SetVariable SwipeOn 0]
+""")
+            continue
+        if kind == "button" and d.get("action") == "page":
+            # a tap opens another page (data-page="weather.html"). Like the clock, the press also starts a swipe,
+            # and the release counts as a tap only if the finger didn't travel (mGoTap, with the swipe code below)
+            go_area.append((i, x, y, w, h, page_name(d.get("page", ""))))
+            continue
+        if kind == "button" and d.get("action") == "ha":
+            # a Home Assistant tile (data-tile="n"): a tap switches it on or off through ha.lua. Like the clock, the
+            # press also starts a swipe, and the release counts as a tap only if the finger didn't travel (mHaTap)
+            # With data-delta="1" / "-1" it's a climate tile's + / −: the target temperature goes up or down by the
+            # thermostat's own step (ha.lua's Tap)
+            ha_taps = True
+            tile = int(d.get("tile") or 0)
+            delta = int(float(d.get("delta") or 0))
+            buttons.append(f"""[haArea{i}]
+Meter=Image
+SolidColor=0,0,0,1
+X={x}
+Y={y}
+W={w}
+H={h}
+LeftMouseDownAction=[!SetVariable SwipeX0 "$MouseX$"][!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY0 "$MouseY$"][!SetVariable SwipeY1 "$MouseY$"][!SetVariable SwipeOn 1][!UpdateMeasure mSwipeAge]
+LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY1 "$MouseY$"][!UpdateMeasure mSwipe][!SetVariable HaTile {tile}][!SetVariable HaDelta {delta}][!UpdateMeasure mHaTap][!SetVariable SwipeOn 0]
 """)
             continue
         if kind == "button" and d.get("action") == "open":
@@ -939,7 +989,7 @@ H={h - 1}
         if r.get("colorVar"):                       # data-color-var: the colour comes from a variable (e.g. set by wx.lua)
             variables.setdefault(r["colorVar"], rm(col))
         size = r["size"]
-        weight = str(r["weight"])
+        weight = str(face_weight(r["font"]) or r["weight"])
         if r.get("today"):
             # a weekday label (data-today, Monday 1 ... Sunday 7): mWeekday switches its colour and weight on that day
             tcol = rgba(r.get("todayColor") or "#FFB547")
@@ -982,6 +1032,12 @@ H={h - 1}
                     else:
                         measures.append(f"[{tm}]\nMeasure=Time\nFormat={fmt}\nFormatLocale=en-US\n")
                 src = f"MeasureName={tm}\n"
+            elif key == "TZ_CITY":
+                # the second clock's city while a clock tap shows it, empty the rest of the time (for a clock with no
+                # room for "Wednesday · Buenos Aires" on its day line)
+                tz_city = True
+                variables.setdefault("TzCity", "")
+                src = "Text=#TzCity#\n"
             elif key == "WIND_UNIT":
                 # the wind speed unit (settings: WindMph)
                 variables["windUnit0"], variables["windUnit1"] = "km/h", "mph"
@@ -1000,6 +1056,9 @@ H={h - 1}
                 src = f"Text=#{key}#\n"
             elif key.startswith("CLAUDE_") and key not in CLAUDE_NUM:
                 claude.add(key)
+                src = f"Text=#{key}#\n"
+            elif is_ha(key):
+                ha.add(key)
                 src = f"Text=#{key}#\n"
             elif key.startswith("GAME_"):
                 game.setdefault(key, "")
@@ -1160,7 +1219,7 @@ DynamicVariables=1
             f = f"r_{safe(DERIVED[key][0])}{DERIVED[key][1]}"
         elif key in MEM:
             f = MEM[key]
-        elif key.startswith(("GAME_", "NP_", "CLAUDE_")):     # numeric value set by game.lua / np.lua / claude.lua
+        elif key.startswith(("GAME_", "NP_", "CLAUDE_")) or is_ha(key):   # numeric, set by game/np/claude/ha.lua
             variables.setdefault(key, "0")
             f = f"#{key}#\nDynamicVariables=1"
         else:
@@ -1200,6 +1259,31 @@ DynamicVariables=1
                         f'Parameter=-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File '
                         f'"#CURRENTPATH#res\\claude-usage.ps1" -Out "{cfile}"\n'
                         f"State=Hide\nOutputType=ANSI\nTimeout=60000\nFinishAction=[!UpdateMeasure mClaude]\n")
+
+    # Home Assistant tiles (HA<n>_*): ha.ps1 reads the entities listed in ha-tiles.ini every 30 s (and switches one
+    # after a tap); ha.lua reads what it saves. The entities and the address stay in that file, off the page.
+    if ha or ha_taps or any(is_ha(k) for k in keys):
+        for f in ("ha.lua", "ha.ps1"):
+            copy_res(f, out)
+        for k in ha:
+            variables.setdefault(k, "--")
+        hfile = rt("ha-states.txt")
+        params = (f'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "#CURRENTPATH#res\\ha.ps1" '
+                  f'-Out "{hfile}" -Config "{rt("ha-tiles.ini")}"')
+        measures.append(f"[mHA]\nMeasure=Script\nScriptFile=#CURRENTPATH#res\\ha.lua\nFile={hfile}\n"
+                        f"FetchSeconds=30\nParams={params}\nUpdateDivider=2\n")
+        # two runners: a tap still gets through while the 30 s read is running
+        for m_ in ("mHAFetch", "mHAToggle"):
+            measures.append(f"[{m_}]\nMeasure=Plugin\nPlugin=RunCommand\nProgram=powershell.exe\nParameter={params}\n"
+                            f"State=Hide\nOutputType=ANSI\nTimeout=30000\nFinishAction=[!UpdateMeasure mHA]\n")
+        if ha_taps:
+            for k_, v_ in {"SwipeX0": "0", "SwipeX1": "0", "SwipeY0": "0", "SwipeY1": "0", "SwipeOn": "0",
+                           "SwipeMin": str(round(150 * scale)), "HaTile": "0", "HaDelta": "0"}.items():
+                variables.setdefault(k_, v_)
+            measures.append("[mHaTap]\nMeasure=Calc\n"
+                            "Formula=#SwipeOn# * (Abs(#SwipeX1#-#SwipeX0#) < #SwipeMin#) * (Abs(#SwipeY1#-#SwipeY0#) < #SwipeMin#)\n"
+                            "DynamicVariables=1\nUpdateDivider=-1\nIfConditionMode=1\nIfCondition=mHaTap = 1\n"
+                            'IfTrueAction=[!CommandMeasure mHA "Tap(#HaTile#, #HaDelta#)"]\n')
 
     lua_want = ",\n".join(f'  {safe(k)} = {{{", ".join(json.dumps(l.lower()) for l in v)}}}' for k, v in raw.items())
     with open(os.path.join(res, "map.lua"), "w", encoding="utf-8", newline="\n") as fh:
@@ -1338,6 +1422,9 @@ MouseOverAction=[!SetVariable SwipeX1 "{round((j + 0.5) * sw_)}"][!SetVariable S
             # Windows' time zone data (tz_table). The HTML's data-tz / data-tz-name are the fallback.
             to_alt = "".join(f'[!SetVariable {fv} "{fmt} · #AltCity#"]' for fv, fmt in tz_day)
             to_local = "".join(f'[!SetVariable {fv} "{fmt}"]' for fv, fmt in tz_day)
+            if tz_city:
+                # the page has a city slot (TZ_CITY): the day line keeps just the day
+                to_alt, to_local = '[!SetVariable TzCity "#AltCity#"]', '[!SetVariable TzCity ""]'
             refresh = "[!UpdateMeasureGroup Clock][!UpdateMeter *][!Redraw]"
             variables.update({"ClockTZ": "local", "ClockAlt": "0", "AltTZ": tz["offset"]})
             copy_res("tz.lua", out)
@@ -1362,6 +1449,30 @@ IfCondition=mTzBack >= {tz["seconds"]}
 IfTrueAction=[!SetVariable ClockAlt 0][!SetVariable ClockTZ local]{to_local}{refresh}
 """)
             meters.extend(a.replace("#XTAP#", XTAP) for a in tz_area)
+        go_area = [g_ for g_ in go_area if g_[5] in pages or print(f"warning: a tap opens page {g_[5]!r}, which isn't in the swipe order (pages.txt): left out")]
+        if go_area:
+            variables["GoPage"] = go_area[0][5]
+            measures.append(f"""[mGoTap]
+; a tap (released where it was pressed) on a data-action="page" area: open that page (GoPage)
+Measure=Calc
+Formula=#SwipeOn# * (Abs(#SwipeX1#-#SwipeX0#) < #SwipeMin#) * (Abs(#SwipeY1#-#SwipeY0#) < #SwipeMin#)
+DynamicVariables=1
+UpdateDivider=-1
+IfConditionMode=1
+IfCondition=mGoTap = 1
+IfTrueAction=[!SetVariable SwipeOn 0]{hook}[!ActivateConfig "#CURRENTCONFIG#" "#GoPage#.ini"]
+""")
+            for i, x, y, w, h, pg in go_area:
+                meters.append(f"""[goArea{i}]
+Meter=Image
+SolidColor=0,0,0,1
+X={x}
+Y={y}
+W={w}
+H={h}
+LeftMouseDownAction=[!SetVariable SwipeX0 "$MouseX$"][!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY0 "$MouseY$"][!SetVariable SwipeY1 "$MouseY$"][!SetVariable SwipeOn 1][!UpdateMeasure mSwipeAge]
+LeftMouseUpAction=[!SetVariable SwipeX1 "$MouseX$"][!SetVariable SwipeY1 "$MouseY$"][!UpdateMeasure mSwipe][!SetVariable GoPage "{pg}"][!UpdateMeasure mGoTap]{XTAP}[!SetVariable SwipeOn 0]
+""")
         r_dot, gap = 9 * scale, 40 * scale
         cx0, cy = W / 2 - gap * (n - 1) / 2, H - 50 * scale
         shapes = "\n".join(

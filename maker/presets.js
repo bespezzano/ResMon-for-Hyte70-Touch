@@ -44,11 +44,8 @@ const PRESETS = (function () {
   // ---------- styles: size of the group (w, h) and its pieces at (x from X, y) ----------
   const STYLES = {
     // caption, value, unit: the stat cells on the gaming page
-    'Value': { w: 260, h: 130, make: (X, m) => [
-      { y: 0, html: cap(X, m.caption) },
-      { y: 44, html: value(X, 180, m, 72) },
-      { y: 70, html: unit(X + 188, m, 38) },
-    ] },
+    'Value': { w: 260, h: 130, make: (X, m) => [{ y: 0, html: ELS.value({ left: X, sensor: m.sensor, sample: m.sample, unit: m.unit,
+      color: valColor(m), warn: m.warn, label: m.caption, pos: 'above' }) }] },
     // caption and value over a segmented bar: memory on the home page, power on the gaming page
     'Bar': { w: 900, h: 115, make: (X, m, c) => [
       { y: 14, html: cap(X, m.caption) },
@@ -56,20 +53,13 @@ const PRESETS = (function () {
       { y: 14, html: unit(X + 808, m, 38) },
       { y: 70, html: bar(X, 900, m, c) },
     ] },
-    // one gauge with its value inside and the caption in the gap at the bottom
-    'Arc': { w: 300, h: 300, make: (X, m, c) => [
-      { y: 0, html: arc(X, 300, 22, m, tint(m, c), alt(c)) },
-      { y: 100, html: centred(X, 300, m, 90) },
-      { y: 255, html: cap(X, m.caption, '; width:300px; text-align:center') },
-    ] },
-    // temperature (outer) and load (inner) gauges: the CPU and GPU panels on the home page
-    'Temp + load': { w: 520, h: 520, make: (X, m, c) => [
-      { y: 0, html: arc(X, 520, 30, m, c.acc, alt(c)) },
-      { y: 70, html: arc(X + 70, 380, 12, m.load, LOAD) },
-      { y: 170, html: centred(X, 520, m, 150) },
-      { y: 340, html: cap(X, m.outerCap || 'Temperature', '; width:520px; text-align:center') },
-      { y: 460, html: cap(X, m.innerCap || 'Load', `; width:520px; text-align:center; color:${LOAD}`) },
-    ] },
+    // one gauge with its value inside and the caption in the gap at the bottom: one element (elements.js)
+    'Gauge': { w: 300, h: 300, make: (X, m, c) => [{ y: 0, html: ELS.gauge({ left: X, size: 300, sensor: m.sensor, sample: m.sample, pct: m.pct,
+      max: m.max, warn: m.warn, on: tint(m, c), grad: alt(c), unit: m.unit, label: m.caption }) }] },
+    // the same gauge with a second one inside (load): the CPU and GPU panels on the home page
+    'Gauge + load': { w: 520, h: 520, make: (X, m, c) => [{ y: 0, html: ELS.gauge({ left: X, size: 520, thick: 30, font: 150, sensor: m.sensor,
+      sample: m.sample, pct: m.pct, max: m.max, warn: m.warn, on: c.acc, grad: alt(c), unit: m.unit, label: m.outerCap || 'Temperature',
+      inner: { sensor: m.load.sensor, sample: m.load.sample, pct: m.load.pct, max: m.load.max, on: LOAD, label: m.innerCap || 'Load' } }) }] },
     // a caption over the history chart
     'History': { w: 900, h: 160, make: (X, m) => [
       { y: 0, html: cap(X, `${m.caption} history`) },
@@ -98,30 +88,30 @@ const PRESETS = (function () {
   const SECTIONS = [
     { name: 'CPU', accent: 'cyan', items: [
       { name: 'Name', styles: ['Name'], m: { title: 'CPU', sensor: 'CPUMODEL', sample: 'AMD Ryzen 7 7800X3D' } },
-      { name: 'Temperature', styles: ['Value', 'Bar', 'Arc', 'Temp + load'],
+      { name: 'Temperature', styles: ['Value', 'Bar', 'Gauge', 'Gauge + load'],
         m: { sensor: 'CPUTEMP', sample: 66, unit: T, caption: 'Temp', max: 100, warn: 88, load: cpuLoad } },
-      { name: 'Load', styles: ['Value', 'Bar', 'Arc', 'History'], m: cpuLoad },
+      { name: 'Load', styles: ['Value', 'Bar', 'Gauge', 'History'], m: cpuLoad },
       { name: 'Power', styles: ['Value', 'Bar'], m: { sensor: 'CPUPWR', sample: 52, pct: 35, unit: 'W', caption: 'Power', max: 150 } },
       { name: 'Clock', styles: ['Value'], m: { sensor: 'CPUCLOCK_G', sample: '4.85', unit: 'GHz', caption: 'Clock' } },
       { name: 'Fan', styles: ['Value'], m: { sensor: 'CPUFAN', sample: 1200, unit: 'RPM', caption: 'Fan', color: '#3DE0FF' } },
     ] },
     { name: 'GPU', accent: 'pink', items: [
       { name: 'Name', styles: ['Name'], m: { title: 'GPU', sensor: 'GPUMODEL', sample: 'NVIDIA GeForce RTX 4080 SUPER' } },
-      { name: 'Temperature', styles: ['Value', 'Bar', 'Arc', 'Temp + load'],
+      { name: 'Temperature', styles: ['Value', 'Bar', 'Gauge', 'Gauge + load'],
         m: { sensor: 'GPUTEMP', sample: 62, unit: T, caption: 'Temp', max: 100, warn: 83, load: gpuLoad } },
-      { name: 'Load', styles: ['Value', 'Bar', 'Arc', 'History'], m: gpuLoad },
+      { name: 'Load', styles: ['Value', 'Bar', 'Gauge', 'History'], m: gpuLoad },
       { name: 'Power', styles: ['Value', 'Bar'], m: { sensor: 'GPUPWR', sample: 218, pct: 68, unit: 'W', caption: 'Power draw', max: 320 } },
       { name: 'Clock', styles: ['Value'], m: { sensor: 'GPUCLOCK_G', sample: '2.69', unit: 'GHz', caption: 'Clock' } },
       { name: 'Hot spot', styles: ['Value'], m: { sensor: 'GPUHOTSPOT', sample: 72, unit: T, caption: 'Hot spot', warn: 95, color: '#FFB547' } },
       { name: 'VRAM temperature', styles: ['Value'], m: { sensor: 'GPUMEMTEMP', sample: 58, unit: T, caption: 'VRAM temp', warn: 95, color: '#FFB547' } },
-      { name: 'VRAM used', styles: ['Value', 'Bar', 'Arc'], m: vram },
+      { name: 'VRAM used', styles: ['Value', 'Bar', 'Gauge'], m: vram },
       { name: 'Fans', styles: ['Value'], m: { sensor: 'GPUFAN', sample: 1140, unit: 'RPM', caption: 'Fans', color: '#3DE0FF' } },
     ] },
     { name: 'Memory', accent: 'amber', items: [
       { name: 'Title', styles: ['Title'], m: { title: 'MEMORY' } },
-      { name: 'RAM used', styles: ['Value', 'Bar', 'Arc'], m: { sensor: 'RAMLOAD', sample: 42, unit: '%', caption: 'System RAM', warn: 90 } },
+      { name: 'RAM used', styles: ['Value', 'Bar', 'Gauge'], m: { sensor: 'RAMLOAD', sample: 42, unit: '%', caption: 'System RAM', warn: 90 } },
       { name: 'RAM in GB', styles: ['Value'], m: { sensor: 'RAM_GB', sample: '26.8', unit: 'GB', caption: 'RAM used' } },
-      { name: 'VRAM used', styles: ['Value', 'Bar', 'Arc'], m: Object.assign({}, vram, { caption: 'GPU VRAM' }) },
+      { name: 'VRAM used', styles: ['Value', 'Bar', 'Gauge'], m: Object.assign({}, vram, { caption: 'GPU VRAM' }) },
     ] },
     { name: 'Network', accent: 'green', items: [
       { name: 'Title', styles: ['Title'], m: { title: 'NETWORK' } },
@@ -360,15 +350,15 @@ const PRESETS = (function () {
   const atReset = (key, sample) => ({ sensor: `CLAUDE_${key}_PROJ`, sample, unit: '%', caption: 'At reset', warn: 100 });
   SECTIONS.push({ name: 'Claude', accent: 'amber', items: [
     { name: 'Title', styles: ['Title'], m: { title: 'CLAUDE' } },
-    { name: 'Current session', styles: ['Value', 'Bar', 'Bar + pace', 'Arc'], m: session, own: { 'Bar + pace': barPace('CLAUDE_SESSION_PACE') } },
-    { name: 'This week', styles: ['Value', 'Bar', 'Bar + pace', 'Arc'], m: week, own: { 'Bar + pace': barPace('CLAUDE_WEEK_PACE') } },
+    { name: 'Current session', styles: ['Value', 'Bar', 'Bar + pace', 'Gauge'], m: session, own: { 'Bar + pace': barPace('CLAUDE_SESSION_PACE') } },
+    { name: 'This week', styles: ['Value', 'Bar', 'Bar + pace', 'Gauge'], m: week, own: { 'Bar + pace': barPace('CLAUDE_WEEK_PACE') } },
     // the forecast at the current rate of use (claude.lua)
     { name: 'Session runs out', styles: ['In', 'At'], own: runsOut('SESSION', 'in 1h 40m', '16:10') },
     { name: 'Week runs out', styles: ['In', 'At'], own: runsOut('WEEK', 'after reset', 'Fri 14:20') },
     { name: 'Session at reset', styles: ['Value'], m: atReset('SESSION', 86) },
     { name: 'Week at reset', styles: ['Value'], m: atReset('WEEK', 130) },
     { name: 'Session and week', styles: ['Two arcs'],
-      own: { 'Two arcs': { w: 520, h: 520, make: (X, m, c) => STYLES['Temp + load'].make(X,
+      own: { 'Two arcs': { w: 520, h: 520, make: (X, m, c) => STYLES['Gauge + load'].make(X,
         Object.assign({}, session, { outerCap: 'Session', innerCap: 'Week', load: week }), c) } } },
     { name: 'Session resets', styles: ['In', 'At'], own: {
       'In': resets('Resets in', 'CLAUDE_SESSION_RESET', '2h 10m'), 'At': resets('Resets at', 'CLAUDE_SESSION_RESET_AT', '14:30') } },
@@ -377,6 +367,73 @@ const PRESETS = (function () {
     { name: 'Last updated', styles: ['Text'], own: { 'Text': { w: 420, h: 40, make: X => [
       { y: 0, html: cap(X, 'Updated') },
       { y: -4, html: span(X + 160, 'CLAUDE_UPDATED', '5 min ago', `font:300 32px ${F}; line-height:1; color:${MODEL}`, ' data-align="left"') }] } } },
+  ] });
+
+  // Home Assistant: tiles 1-6 (HA<n>_*), whose entities are listed in ha-tiles.ini (rainmeter/ha.ps1, ha.lua).
+  // Each item comes in one style per tile number; a tap on a tap area switches that tile on or off.
+  const TILES = [1, 2, 3, 4, 5, 6];
+  const perTile = make => Object.fromEntries(TILES.map(n => [`Tile ${n}`, make(n)]));
+  const haTap = (L, n, w, hh) => `<div data-lc="button" data-action="ha" data-tile="${n}" style="${abs(L, `width:${w}px; height:${hh}px`)}"></div>`;
+  const haStrip = (L, n, w, hh, col) => `<div data-lc="bar" data-sensor="HA${n}_ON" data-max="1" data-segments="1" data-on="${col}" data-off="${LINE}" data-sample="1" style="${abs(L, `width:${w}px; height:${hh}px`)}"></div>`;
+  const haName = (L, n, size) => span(L, `HA${n}_NAME`, 'Living room', `font:400 ${size}px ${F}; line-height:1; color:${WHITE}`, ' data-align="left"');
+  // a climate's round − / + (drawn), and its tap area: data-delta moves the target by the thermostat's step
+  const haPm = (L, glyph) => `<div style="${abs(L, `width:60px; height:60px; border-radius:50%; box-sizing:border-box; background:#0E1828; border:2px solid #24385A; font:400 40px/56px ${F}; text-align:center; color:${WHITE}`)}">${glyph}</div>`;
+  const haStep = (L, n, d) => `<div data-lc="button" data-action="ha" data-tile="${n}" data-delta="${d}" style="${abs(L, 'width:94px; height:100px')}"></div>`;
+  const haState = (L, n, sample, col) => span(L, `HA${n}_STATE`, sample, `font:400 30px ${F}; line-height:1; color:${col}`, ' data-align="left"');
+  // a lit edge, 6 wide: a dim track always, lit (the panel's accent) while the tile is on. Returned as [track, lit].
+  const haEdge = (L, n, col, hh) => [
+    `<div style="${abs(L, `width:6px; height:${hh}px; border-radius:3px; background:#1A2840`)}"></div>`,
+    `<div data-lc="bar" data-sensor="HA${n}_ON" data-max="1" data-segments="1" data-radius="3" data-on="${col}" data-off="transparent" data-sample="1" style="${abs(L, `width:6px; height:${hh}px`)}"></div>`];
+  // a small wall-unit aircon: the unit, its vent and three lines of air
+  const haAcIcon = (L, col) => `<div style="${abs(L, 'width:40px; height:40px')}"><svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round">` +
+    '<rect x="3" y="6" width="34" height="15" rx="4"/><path d="M9 16h22"/><path d="M12 26c-1 3 1 5 0 8M20 26c-1 3 1 5 0 8M28 26c-1 3 1 5 0 8"/></svg></div>';
+  SECTIONS.push({ name: 'Home Assistant', accent: 'cyan', items: [
+    { name: 'Title', styles: ['Title'], m: { title: 'HOME ASSISTANT' } },
+    // a climate entity: on/off strip, name, mode, target with − / +, room temperature; a tap on the row turns it on
+    // or off, a tap on − / + changes the target (their tap areas come after the row's, so they sit on top of it)
+    { name: 'Climate row', styles: TILES.map(n => `Tile ${n}`), own: perTile(n => ({ w: 900, h: 190, make: (X, m, c) => [
+      { y: 25, html: haStrip(X, n, 10, 130, c.acc) },
+      { y: 25, html: haName(X + 40, n, 44) },
+      { y: 95, html: haState(X + 40, n, 'Cool', c.acc) },
+      { y: 97, html: cap(X + 144, 'Set') },
+      { y: 78, html: haPm(X + 230, '&#x2212;') },
+      { y: 95, html: span(X + 295, `HA${n}_SET`, '22', `width:72px; text-align:right; font:400 30px ${F}; line-height:1; color:${WHITE}`, ' data-align="right"') },
+      { y: 95, html: plain(X + 371, '°C', `font:400 30px ${F}; line-height:1; color:${MODEL}`) },
+      { y: 78, html: haPm(X + 430, '+') },
+      { y: 30, html: span(X + 540, `HA${n}_TEMP`, '23', `width:280px; text-align:right; font:300 110px ${F}; line-height:1; color:${WHITE}`, ' data-align="right"') },
+      { y: 42, html: plain(X + 830, '°C', `font:300 40px ${F}; color:${DIM}`) },
+      { y: 0, html: haTap(X, n, 900, 190) },
+      { y: 60, html: haStep(X + 215, n, -1) },
+      { y: 60, html: haStep(X + 413, n, 1) }] })) },
+    // a switch, light, fan or input_boolean: name, state, on/off strip; a tap toggles it
+    { name: 'Switch tile', styles: TILES.map(n => `Tile ${n}`), own: perTile(n => ({ w: 430, h: 200, make: (X, m, c) => [
+      { y: 0, html: `<div style="${abs(X, 'width:430px; height:200px; border-radius:20px; background:#0E1828; border:2px solid #1A2840; box-sizing:border-box')}"></div>` },
+      { y: 30, html: haName(X + 30, n, 40) },
+      { y: 90, html: haState(X + 30, n, 'On', c.acc) },
+      { y: 150, html: haStrip(X + 30, n, 370, 10, c.acc) },
+      { y: 0, html: haTap(X, n, 430, 200) }] })) },
+    // an aircon: lit edge, icon, name, room temperature; the edge lights while it's on, and a tap toggles it
+    { name: 'Aircon tile', styles: TILES.map(n => `Tile ${n}`), own: perTile(n => ({ w: 430, h: 200, make: (X, m, c) => [
+      { y: 0, html: `<div style="${abs(X, 'width:430px; height:200px; border-radius:20px; background:#0E1828; border:2px solid #1A2840; box-sizing:border-box')}"></div>` },
+      ...haEdge(X + 12, n, c.acc, 152).map(html => ({ y: 24, html })),
+      { y: 26, html: haAcIcon(X + 40, c.acc) },
+      { y: 32, html: haName(X + 92, n, 32) },
+      // centred in the tile; the number keeps its right edge by the °C, so a wider one grows to the left
+      { y: 90, html: span(X + 149, `HA${n}_TEMP`, '22', `font:300 84px ${F}; line-height:1; color:${WHITE}`, ' data-align="right"') },
+      { y: 98, html: plain(X + 242, '°C', `font:300 32px ${F}; line-height:1; color:${DIM}`) },
+      { y: 0, html: haTap(X, n, 430, 200) }] })) },
+    { name: 'Lit edge', styles: TILES.map(n => `Tile ${n}`), own: perTile(n => ({ w: 6, h: 152, make: (X, m, c) =>
+      haEdge(X, n, c.acc, 152).map(html => ({ y: 0, html })) })) },
+    { name: 'Aircon icon', styles: ['Icon'], own: { 'Icon': { w: 40, h: 40, make: (X, m, c) => [{ y: 0, html: haAcIcon(X, c.acc) }] } } },
+    { name: 'Name', styles: TILES.map(n => `Tile ${n}`), own: perTile(n => ({ w: 420, h: 44, make: X => [{ y: 0, html: haName(X, n, 44) }] })) },
+    { name: 'State', styles: TILES.map(n => `Tile ${n}`), own: perTile(n => ({ w: 200, h: 30, make: (X, m, c) => [{ y: 0, html: haState(X, n, 'On', c.acc) }] })) },
+    { name: 'Room temperature', styles: TILES.map(n => `Tile ${n}`), own: perTile(n => ({ w: 300, h: 110, make: X => [
+      { y: 0, html: span(X, `HA${n}_TEMP`, '23', `font:300 110px ${F}; line-height:1; color:${WHITE}`, ' data-align="left"') }] })) },
+    { name: 'Target temperature', styles: TILES.map(n => `Tile ${n}`), own: perTile(n => ({ w: 300, h: 50, make: X => [
+      { y: 14, html: cap(X, 'Set') },
+      { y: 4, html: span(X + 90, `HA${n}_SET`, '22', `font:400 40px ${F}; line-height:1; color:${WHITE}`, ' data-align="left"') }] })) },
+    { name: 'On/off strip', styles: TILES.map(n => `Tile ${n}`), own: perTile(n => ({ w: 900, h: 10, make: (X, m, c) => [{ y: 0, html: haStrip(X, n, 900, 10, c.acc) }] })) },
+    { name: 'Tap area', styles: TILES.map(n => `Tile ${n}`), own: perTile(n => ({ w: 430, h: 200, make: X => [{ y: 0, html: haTap(X, n, 430, 200) }] })) },
   ] });
 
   // the gaming page's big framerate: the number centred, its caption under it

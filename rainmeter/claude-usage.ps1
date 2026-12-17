@@ -34,6 +34,14 @@ function Save-Usage($fields) {
 # saves why there are no new numbers (shown after the panel's last-updated time) and stops
 function Stop-Fetch($why) { Save-Usage @{ fetch = $why; fetched = $now }; exit 1 }
 
+# 429, too many requests: wait as long as the server asks (Retry-After, 1-60 min; 10 min if it doesn't say)
+# before the next try (claude.lua reads retry_at)
+function Stop-Busy($resp) {
+    $after = 600
+    try { $v = [int]$resp.Headers['Retry-After']; if ($v -gt 0) { $after = [math]::Min([math]::Max($v, 60), 3600) } } catch { }
+    Save-Usage @{ fetch = 'rate limited'; fetched = $now; retry_at = $now + $after }; exit 1
+}
+
 function Get-Epoch($v) {
     if ($null -eq $v -or $v -eq '') { return $null }
     if ($v -is [double] -or $v -is [int] -or $v -is [long] -or $v -is [decimal]) { return [double]$v }
@@ -103,11 +111,13 @@ if (-not (Test-Fresh $oauth)) { $oauth = Update-SignIn $oauth.accessToken; $rene
 
 try { $r = Get-Usage $oauth.accessToken } catch {
     $code = $_.Exception.Response.StatusCode.value__
+    if ($code -eq 429) { Stop-Busy $_.Exception.Response }
     if ($code -ne 401 -or $renewed) { Stop-Fetch $(if ($code) { "error $code" } else { 'offline' }) }
     # turned down although it looked valid (revoked or renewed elsewhere): renew once and try again
     $oauth = Update-SignIn $oauth.accessToken
     try { $r = Get-Usage $oauth.accessToken } catch {
         $code = $_.Exception.Response.StatusCode.value__
+        if ($code -eq 429) { Stop-Busy $_.Exception.Response }
         Stop-Fetch $(if ($code) { "error $code" } else { 'offline' })
     }
 }
@@ -130,4 +140,5 @@ $rec['hist'] = ($hist -join ';')
 $rec['updated'] = $now
 $rec['fetched'] = $now
 $rec['fetch'] = 'ok'
+$rec['retry_at'] = 0
 Save-Usage $rec

@@ -4,6 +4,7 @@
 const $ = s => document.querySelector(s);
 const S = {
   page: null, opened: null, sel: null, designs: [], order: { pages: [], default: null }, library: [],
+  tapView: 1,   // tap groups in the preview: 1 as they start, 2 as after their tap
   zoom: +(localStorage.getItem('mk-zoom') || 0.25), hist: [], fut: [], dirty: false, saved: null, lastKey: null, lastAt: 0,
 };
 const FORMATS = {
@@ -28,7 +29,7 @@ function formatLabel(sen, o) {
 }
 const KNOWN = ['CPULOAD', 'CPUTEMP', 'CPUPWR', 'CPUCLOCK', 'CPUCLOCK_G', 'CPUFAN', 'CPUMODEL', 'GPULOAD', 'GPUTEMP',
   'GPUHOTSPOT', 'GPUMEMTEMP', 'GPUPWR', 'GPUCLOCK', 'GPUCLOCK_G', 'GPUFAN', 'GPUFAN2', 'GPURAMLOAD', 'GPUMODEL', 'RAMLOAD',
-  'RAM_GB', 'RAMTOTAL_GB', 'DOWNSPEED', 'DOWNSPEED_UNIT', 'UPSPEED', 'UPSPEED_UNIT', 'FPS', 'TIME', 'DATE', 'DAY', 'APM',
+  'RAM_GB', 'RAMTOTAL_GB', 'DOWNSPEED', 'DOWNSPEED_UNIT', 'UPSPEED', 'UPSPEED_UNIT', 'FPS', 'TIME', 'DATE', 'DAY', 'APM', 'TZ_CITY',
   'TEMP_UNIT', 'CLAUDE_SESSION', 'CLAUDE_WEEK', 'CLAUDE_SESSION_RESET', 'CLAUDE_WEEK_RESET', 'CLAUDE_SESSION_RESET_AT',
   'CLAUDE_WEEK_RESET_AT', 'CLAUDE_UPDATED', 'CLAUDE_SESSION_OUT', 'CLAUDE_WEEK_OUT', 'CLAUDE_SESSION_OUT_AT',
   'CLAUDE_WEEK_OUT_AT', 'CLAUDE_SESSION_PROJ', 'CLAUDE_WEEK_PROJ', 'CLAUDE_SESSION_PACE', 'CLAUDE_WEEK_PACE', 'HW:'];
@@ -46,7 +47,8 @@ const SENSOR_GROUPS = [
   ['Network', { DOWNSPEED: 'Download speed', DOWNSPEED_UNIT: 'Download speed unit (KB/s, MB/s…)', UPSPEED: 'Upload speed',
     UPSPEED_UNIT: 'Upload speed unit (KB/s, MB/s…)' }],
   ['Units', { TEMP_UNIT: 'CPU/GPU temperature unit (°C or °F)', WX_TEMP_UNIT: 'Weather temperature unit', WIND_UNIT: 'Wind speed unit' }],
-  ['Time', { TIME: 'Clock (pick the format)', DATE: 'Date (pick the format)', DAY: 'Weekday (pick the format)', APM: 'AM or PM' }],
+  ['Time', { TIME: 'Clock (pick the format)', DATE: 'Date (pick the format)', DAY: 'Weekday (pick the format)', APM: 'AM or PM',
+    TZ_CITY: 'Second clock city (while a clock tap shows it; empty otherwise)' }],
   ['Game', { FPS: 'Frames per second', GAME_NAME: 'Name', GAME_SOURCE: 'Where it was found (Steam)', GAME_LOGO: 'Logo (image)',
     GAME_HERO: 'Banner (image)', GAME_SESSION: 'Time played this session', GAME_TOTAL: 'Total hours played',
     GAME_RECENT: 'Hours in the last 2 weeks', GAME_ACH: 'Achievements (12 / 40)', GAME_ACH_PCT: 'Achievements unlocked, %',
@@ -67,6 +69,8 @@ const SENSOR_GROUPS = [
     CLAUDE_WEEK_OUT: 'Week runs out in… (at the current rate)', CLAUDE_WEEK_OUT_AT: 'Time the week runs out',
     CLAUDE_WEEK_PROJ: 'Week % at reset (at the current rate)', CLAUDE_WEEK_PACE: 'Share of the week gone by, %',
     CLAUDE_UPDATED: 'When the numbers were last updated' }],
+  // Home Assistant tiles: which entity each number is lives in ha-tiles.ini (rainmeter/ha.ps1); filled in below
+  ['Home Assistant', {}],
   // the settings page's choices (settings.inc): SET_TempUnits is the one built for the page's °C/°F switch
   ['Settings', { SET_DarkTheme: 'Dark theme (1) or light (0)', SET_Transparency: 'See-through background (1 on, 0 off)',
     SET_BgOpacity: 'Page background, % solid', SET_PanelOpacity: 'Panels, % solid', SET_AnimWeather: 'Animated weather icons (1/0)',
@@ -81,6 +85,8 @@ const upTo = (k, i) => Array.from({ length: k }, (_, j) => j + 1).flatMap(i);
 upTo(8, i => ['TIME', 'ICON', 'TEMP', 'POP'].map(f => `WX_H${i}_${f}`)).forEach(k => { SENSOR_GROUPS[8][1][k] = ''; });
 upTo(5, i => ['DAY', 'ICON', 'HIGH', 'LOW', 'POP'].map(f => `WX_D${i}_${f}`)).forEach(k => { SENSOR_GROUPS[8][1][k] = ''; });
 upTo(6, i => ['TITLE', 'ARTIST', 'ART', 'AGO'].map(f => `NP_H${i}_${f}`)).forEach(k => { SENSOR_GROUPS[7][1][k] = ''; });
+const HA_GROUP = SENSOR_GROUPS.find(g => g[0] === 'Home Assistant')[1];
+upTo(6, i => ['NAME', 'STATE', 'ON', 'TEMP', 'SET'].map(f => `HA${i}_${f}`)).forEach(k => { HA_GROUP[k] = ''; });
 const SENSOR_INFO = {}, SENSOR_GROUP = {};
 SENSOR_GROUPS.forEach(([g, o]) => Object.keys(o).forEach(k => { SENSOR_INFO[k] = o[k]; SENSOR_GROUP[k] = g; }));
 function sensorInfo(s) {
@@ -92,13 +98,17 @@ function sensorInfo(s) {
     return `Day ${m[1]}: ${{ DAY: 'weekday', ICON: 'icon', HIGH: 'high', LOW: 'low', POP: 'chance of rain' }[m[2]]}`;
   if ((m = /^NP_H(\d)_(TITLE|ARTIST|ART|AGO)$/.exec(s)))
     return `Played ${m[1]} ${m[1] === '1' ? 'song' : 'songs'} ago: ${{ TITLE: 'title', ARTIST: 'artist', ART: 'album art (image)', AGO: 'how long ago' }[m[2]]}`;
+  if ((m = /^HA(\d+)_(NAME|STATE|ON|TEMP|SET)$/.exec(s)))
+    return `Home Assistant tile ${m[1]}: ${{ NAME: 'name', STATE: 'state (On, Off, Cool…)', ON: 'on (1) or off (0), for a strip',
+      TEMP: 'room temperature (climate)', SET: 'target temperature (climate)' }[m[2]]}`;
   if (s.startsWith('SET_')) return `The ${s.slice(4)} setting`;
   if (s.startsWith('HW:')) return 'HWiNFO value';
   return '';
 }
 function sensorGroup(s) {
   return SENSOR_GROUP[s] || (s.startsWith('HW:') ? 'HWiNFO' : s.startsWith('SET_') ? 'Settings' : s.startsWith('WX_') ? 'Weather'
-    : s.startsWith('NP_') ? 'Music' : s.startsWith('GAME_') ? 'Game' : s.startsWith('CLAUDE_') ? 'Claude' : 'Other');
+    : s.startsWith('NP_') ? 'Music' : s.startsWith('GAME_') ? 'Game' : s.startsWith('CLAUDE_') ? 'Claude'
+    : /^HA\d+_/.test(s) ? 'Home Assistant' : 'Other');
 }
 const GROUP_ORDER = [...SENSOR_GROUPS.map(g => g[0]), 'Other'];
 // the list, in group order: each group's own order, then any other sensor the saved pages use (refreshPages)
@@ -193,19 +203,44 @@ function accentOf(html) {
   return [...el.classList].find(c => acc.includes(c)) || null;
 }
 function accentColor(name) { return (MK.accents(S.page.css).find(a => a.name === name) || {}).color || '#3DE0FF'; }
-const short = n => (n || '').replace(/\s*[(:].*$/, '') || n;
+// a panel's name to show: without its (SIZE), and in normal case when the banner is all capitals ("Home Assistant", "CPU")
+const nice = n => (/[a-z]/.test(n) ? n : n.toLowerCase().replace(/[a-z]+/g, w => (w.length <= 3 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))));
+const short = n => nice((n || '').replace(/\s*[(:].*$/, '') || n || '');
+// what kind of piece an element is, in plain words
+const SLOT_KIND = { text: 'Live text', label: 'Label', bar: 'Bar', arc: 'Gauge', chart: 'Chart', icon: 'Icon', image: 'Picture',
+  button: 'Tap area', marker: 'Marker', needle: 'Needle', toggle: 'Switch' };
+const SLOT_WORD = { bar: 'Bar', arc: 'Gauge', chart: 'Chart', icon: 'Icon', image: 'Picture', marker: 'Marker', needle: 'Needle', toggle: 'Switch' };
+// a sensor in a few words: "CPU temperature", "Clock", "Day 2: high"
+function sensorWords(sen) {
+  if (!sen) return '';
+  if (sen.startsWith('HW:')) return sen.slice(3);
+  const u = sen.toUpperCase(), info = sensorInfo(u) || sensorInfo(sen);
+  if (!info) return sen;
+  const g = sensorGroup(u);
+  const w = info.replace(/\s*\(.*?\)/g, '').replace(/,\s*(%|W|MHz|GHz|RPM|MB|GB)$/, '').trim();
+  if (['Units', 'Time', 'Other', 'Settings'].includes(g) || /^(Day \d|Forecast|Played|Home Assistant tile|The )/.test(w)) return w;
+  return w.toLowerCase().startsWith(g.toLowerCase()) ? w : `${g} ${w.charAt(0).toLowerCase()}${w.slice(1)}`;
+}
+// an element's name in the outline and the properties: what it shows
 function describe(b) {
   const el = MK.toEl(b.html), s = slotsOf(el)[0];
   if (s) {
     const t = s.dataset.lc, sen = s.dataset.sensor;
-    if (t === 'label' || (t === 'text' && !sen)) return `${t}: ${s.textContent.trim().slice(0, 24)}`;
-    if (t === 'button') return `button: ${s.dataset.action || s.dataset.var || ''}`;
-    return `${t}${sen ? ': ' + sen : ''}`;
+    if (t === 'label' || (t === 'text' && !sen)) return `“${s.textContent.trim().slice(0, 24)}”`;
+    if (t === 'button' && s.dataset.action === 'page') return `Tap: opens ${(s.dataset.page || '?').replace(/\.html$/, '')}`;
+    if (t === 'button' && s.dataset.action === 'timezone') return 'Tap: second clock';
+    if (t === 'button' && s.dataset.action === 'ha') return `Tap: Home Assistant tile ${s.dataset.tile || ''}`.trim();
+    if (t === 'button') return `Tap: ${s.dataset.action || s.dataset.var || 'button'}`;
+    const w = sensorWords(sen);
+    // a gauge with a second one inside: both sensors
+    const inner = el.dataset.el === 'gauge' && ELS.part(el, 'inner');
+    if (inner) return `Gauge · ${w} + ${sensorWords(inner.dataset.sensor)}`;
+    return SLOT_WORD[t] ? `${SLOT_WORD[t]}${w ? ' · ' + w : ''}` : (w || SLOT_KIND[t] || t);
   }
   const tx = el.textContent.trim().replace(/\s+/g, ' ');
-  if (tx) return `text: ${tx.slice(0, 26)}`;
-  if (el.classList.contains('divider') || (!el.children.length && (MK.px(MK.styleGet(el, 'height')) ?? 99) <= 6)) return 'divider';
-  return el.className ? `box .${el.className.split(' ')[0]}` : 'box';
+  if (tx) return `“${tx.slice(0, 26)}”`;
+  if (el.classList.contains('divider') || (!el.children.length && (MK.px(MK.styleGet(el, 'height')) ?? 99) <= 6)) return 'Divider';
+  return 'Box';
 }
 
 // ---------- preview ----------
@@ -227,8 +262,9 @@ function renderPreview() {
   clearTimeout(renderTimer);
   renderTimer = setTimeout(() => {
     const html = MK.withBase(MK.write(S.page, true)).replace(/<\/head>/i, SEL_CSS + '</head>')
-      .replace(/<html\b/i, '<html data-no-taps');
+      .replace(/<html\b/i, `<html data-no-taps="${S.tapView}"`);
     back.srcdoc = html;
+    tapTabs(html);
   }, 120);
 }
 function sizePreview() {
@@ -255,9 +291,23 @@ function markSelection() {
   if (S.sel.t === 'panel') return;
   const mates = groupOf(S.sel.id);
   if (mates) groupBox(d, mates, S.sel.t === 'group');
+  // picked something the other tap view shows (in the tree): switch to that view
+  const picked = (S.sel.t === 'block' ? [{ id: S.sel.id }] : mates || [])
+    .map(m => d.querySelector(`[data-mk="b${m.id}"]`)).filter(Boolean);
+  if (picked.length && picked.every(x => x.closest('[data-in]') && d.defaultView.getComputedStyle(x).visibility === 'hidden')) {
+    setTapView(3 - S.tapView);
+    return;
+  }
   if (S.sel.t !== 'block') return;
   const e = d.querySelector(`[data-mk="b${S.sel.id}"]`);
   if (e) e.setAttribute('data-mk-sel', 'b');
+}
+// tap groups (data-in): the preview shows them as they start (1) or as after their tap (2), never on top of each other
+function setTapView(v) { S.tapView = v; renderPreview(); }
+function tapTabs(html) {
+  const t = $('#tapview');
+  t.hidden = !/\bdata-in="\w+"/.test(html);
+  t.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === S.tapView));
 }
 // a box drawn around all of a group's pieces, in the stage's own coordinates
 function groupBox(d, mates, on) {
@@ -549,8 +599,10 @@ function select(sel) {
   openDrawers();
   revealSelection();
   markSelection();
+  closeMenu();
   renderTree();
   renderSide();
+  renderTools();
   $('#tree .row.sel')?.scrollIntoView({ block: 'nearest' });
 }
 // the preview shows a drawer open while it, or one of its elements, is selected (and keeps it open while its
@@ -628,46 +680,83 @@ function renderTree() {
   const box = $('#tree');
   if (!box) return;
   box.innerHTML = '';
-  const order = S.order.pages.filter(p => S.designs.includes(p));
-  const rest = S.designs.filter(d => !order.includes(d));
-  // without a default= line Rainmeter starts on the first page
-  const home = order.includes(S.order.default) ? S.order.default : order[0];
-  order.forEach((f, i) => box.append(pageRow(f, i, order, home)));
-  rest.forEach(f => box.append(pageRow(f, -1, order, home)));
-  if (S.page && !S.opened) box.append(pageRow(null, -1, order, home));
+  renderSwitcher();
+  if (!S.page) return;
+  const n = S.page.panels.length, tops = MK.tops(S.page);
+  const bottom = n ? tops[n - 1] + Math.round(S.page.panels[n - 1].height) : 0;
+  $('#olHead').replaceChildren(h('span', {}, `${n} panel${n === 1 ? '' : 's'}`),
+    n ? h('span', { className: bottom > PAGE_END ? 'warn' : '', title: `Keep panels above ${PAGE_END}: the page dots sit at 3790` },
+      `ends at ${bottom}`) : '');
+  const rows = pageKids();
+  box.append(...(rows.length ? rows : [h('div', { className: 'ol-empty' }, 'No panels yet. Use + Add under the preview.')]));
 }
-function pageRow(f, i, order, home) {
-  const on = i >= 0, mine = S.page && (f ? f === S.opened : !S.opened);
-  const name = f ? f.replace(/\.html$/, '') : `${S.page.name} (not saved yet)`;
-  const controls = !f ? null : f === 'settings.html' ? h('span', { className: 'meta' }, 'swipe up') : h('span', { className: 'ctl' },
-    h('label', { title: 'In the swipe order' },
-      h('input', { type: 'checkbox', checked: on, onchange: e => showPage(f, e.target.checked) }), 'Show'),
-    h('label', { title: 'The page shown when Rainmeter starts' },
-      h('input', { type: 'radio', name: 'homepage', checked: f === home, disabled: !on, onchange: () => saveOrder(order, f) }), 'Home'));
-  return treeRow({
-    key: 'page:' + (f || '*'), level: 1, cls: 'page' + (f && !on ? ' off' : ''),
-    label: [h('span', { className: 'num' }, on ? i + 1 : '–'), h('span', { className: 'nm', title: f ? `screens\\${f}` : '' }, name)],
-    after: controls,
-    sel: mine && !S.sel, path: mine && !!S.sel,
-    // only the open page has rows under it; another page's chevron opens that page
-    kids: mine ? () => pageKids() : f ? () => [] : null, auto: mine, onchev: !mine && f ? () => openDesign(f) : null,
-    onclick: () => mine ? select(null) : f && openDesign(f),
-    drag: on ? Object.assign({ draggable: true,
+// a panel's size in the outline: small (left or right), medium, large
+function panelSize(p) {
+  const sz = libSize(p).toLowerCase();
+  return sz === 'small' ? `small · ${boxOf(p).x < 300 ? 'left' : 'right'}` : sz;
+}
+
+// ---------- the page switcher (top bar): the open page, and a menu of all of them ----------
+const pageOrder = () => S.order.pages.filter(p => S.designs.includes(p));
+// without a default= line Rainmeter starts on the first page
+const homeOf = order => (order.includes(S.order.default) ? S.order.default : order[0]);
+const pageLabel = f => f.replace(/\.html$/, '');
+function renderSwitcher() {
+  const order = pageOrder(), home = homeOf(order), f = S.opened, i = f ? order.indexOf(f) : -1;
+  const sw = $('#sw');
+  sw.querySelector('.num').textContent = !S.page ? '' : i >= 0 ? i + 1 : f === 'settings.html' ? '↑' : '–';
+  sw.querySelector('.nm').textContent = S.page ? (S.name || S.page.name) : 'Loading…';
+  sw.querySelector('.tag').textContent = !S.page ? '' : !f ? 'not saved yet' : f === home ? 'Home'
+    : f === 'settings.html' ? 'swipe up' : i < 0 ? 'hidden' : '';
+  if (!$('#menu').hidden) renderPageList();
+}
+function renderPageList() {
+  const order = pageOrder(), home = homeOf(order);
+  const rest = S.designs.filter(d => !order.includes(d) && d !== 'settings.html');
+  const row = (f, i) => {
+    const on = i >= 0, cur = f === S.opened;
+    return h('div', Object.assign({
+      className: `pg${cur ? ' cur' : ''}${on ? '' : ' off'}`, role: 'option', tabindex: 0, 'aria-selected': cur ? 'true' : 'false',
+      title: on ? 'Drag to change the swipe order' : '',
+      onclick: () => { closeMenu(); if (!cur) openDesign(f); },
+      onkeydown: e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); }
+        const all = [...document.querySelectorAll('#pageList .pg[tabindex]')], k = all.indexOf(e.currentTarget);
+        if (e.key === 'ArrowDown') { e.preventDefault(); all[k + 1]?.focus(); }
+        if (e.key === 'ArrowUp') { e.preventDefault(); all[k - 1]?.focus(); }
+      },
+    }, on ? Object.assign({ draggable: true,
       ondragstart: e => { pageDrag = i; e.dataTransfer.effectAllowed = 'move'; },
-      ondragend: () => { pageDrag = -1; } }, dropZone(() => pageDrag >= 0, () => { movePage(pageDrag, i); pageDrag = -1; })) : null,
-  });
+      ondragend: () => { pageDrag = -1; } }, dropZone(() => pageDrag >= 0, () => { movePage(pageDrag, i); pageDrag = -1; })) : {}),
+    h('span', { className: 'num' }, on ? i + 1 : f === 'settings.html' ? '↑' : '–'),
+    h('span', { className: 'nm', title: `screens\\${f}` }, pageLabel(f)),
+    h('small', {}, f === 'settings.html' ? 'swipe up' : !on ? 'hidden' : f === home ? 'Home' : ''));
+  };
+  const unsaved = S.page && !S.opened ? [h('div', { className: 'pg cur off' }, h('span', { className: 'num' }, '–'),
+    h('span', { className: 'nm' }, S.name || S.page.name), h('small', {}, 'not saved yet'))] : [];
+  const others = [...rest, ...(S.designs.includes('settings.html') ? ['settings.html'] : [])];
+  $('#pageList').replaceChildren(...order.map(row), ...unsaved,
+    ...(others.length ? [h('div', { className: 'sub' }, 'Not in the swipe order')] : []), ...others.map(f => row(f, -1)));
 }
+function openMenu() {
+  renderPageList();
+  $('#menu').hidden = false;
+  $('#sw').setAttribute('aria-expanded', 'true');
+  ($('#pageList .pg.cur[tabindex]') || $('#pageList .pg[tabindex]'))?.focus();
+}
+function closeMenu() { $('#menu').hidden = true; $('#sw').setAttribute('aria-expanded', 'false'); }
+
 // the open page's rows: its panels, then the pieces outside them
 function pageKids() {
   const tops = MK.tops(S.page), pid = selPanelId();
   const out = S.page.panels.map((p, i) => treeRow({
-    key: 'p' + p.id, level: 2, cls: 'panel',
+    key: 'p' + p.id, level: 1, cls: 'panel',
     label: [h('span', { className: 'sw', style: `background:${accentColor(accentOf(p.html))}` }),
       h('span', { className: 'nm', title: p.name }, short(p.name))],
-    after: h('span', { className: 'meta' }, `${tops[i]}–${tops[i] + Math.round(p.height)}`),
+    after: h('span', { className: 'meta', title: `y ${tops[i]}–${tops[i] + Math.round(p.height)}` }, panelSize(p)),
     sel: S.sel && S.sel.t === 'panel' && S.sel.id === p.id,
     path: S.sel && ((S.sel.t !== 'panel' && pid === p.id) || (p.drawer && pid === p.drawer.id)),
-    kids: p.blocks.length || p.drawer ? () => [...blockRows(p.blocks, 3), ...(p.drawer ? [drawerRow(p)] : [])] : null,
+    kids: p.blocks.length || p.drawer ? () => [...blockRows(p.blocks, 2), ...(p.drawer ? [drawerRow(p)] : [])] : null,
     auto: pid === p.id || (p.drawer && pid === p.drawer.id),
     onclick: () => select({ t: 'panel', id: p.id }),
     drag: Object.assign({ draggable: true,
@@ -676,9 +765,9 @@ function pageKids() {
   }));
   if (S.page.free.length) {
     const inFree = S.sel && S.sel.t !== 'panel' && !pid;
-    out.push(treeRow({ key: 'free', level: 2, cls: 'free', label: h('span', { className: 'nm' }, 'Outside the panels'),
+    out.push(treeRow({ key: 'free', level: 1, cls: 'free', label: h('span', { className: 'nm' }, 'Outside the panels'),
       after: h('span', { className: 'meta' }, S.page.free.length), path: inFree,
-      kids: () => blockRows(S.page.free, 3), auto: inFree }));
+      kids: () => blockRows(S.page.free, 2), auto: inFree }));
   }
   return out;
 }
@@ -686,11 +775,11 @@ function pageKids() {
 function drawerRow(p) {
   const d = p.drawer, pid = selPanelId();
   return treeRow({
-    key: 'p' + d.id, level: 3, cls: 'panel drawer',
+    key: 'p' + d.id, level: 2, cls: 'panel drawer',
     label: [h('span', { className: 'gm', 'aria-hidden': 'true' }, '▾'), h('span', { className: 'nm' }, 'Expanded')],
     after: h('span', { className: 'meta' }, `+${Math.round(d.height)}`),
     sel: S.sel && S.sel.t === 'panel' && S.sel.id === d.id, path: S.sel && S.sel.t !== 'panel' && pid === d.id,
-    kids: d.blocks.length ? () => blockRows(d.blocks, 4) : null, auto: pid === d.id,
+    kids: d.blocks.length ? () => blockRows(d.blocks, 3) : null, auto: pid === d.id,
     onclick: () => select({ t: 'panel', id: d.id }),
   });
 }
@@ -967,6 +1056,20 @@ function color(value, placeholder, onchange) {
 }
 
 // the properties pane: a breadcrumb up the hierarchy, then the properties of the selected level only
+// a folding section of the properties; each one stays open or closed as it was last left (by its title)
+const SEC_OPEN = {};
+function sec(title, sum, open, ...kids) {
+  return h('details', { className: 'sec', open: title in SEC_OPEN ? SEC_OPEN[title] : open,
+    ontoggle: e => { SEC_OPEN[title] = e.target.open; } },
+  h('summary', {}, title, sum !== '' && sum !== null && sum !== undefined ? h('span', { className: 'sum' }, sum) : ''),
+  h('div', { className: 'sb' }, kids));
+}
+// the properties' header: where the selection is, its name, what it is, and what can be done to it
+function ph(title, what, ...acts) {
+  const a = acts.flat().filter(Boolean);
+  return h('div', { className: 'ph' }, h('nav', { className: 'crumb', id: 'crumbs', 'aria-label': 'Selection' }),
+    h('h2', {}, title), what ? h('div', { className: 'what' }, what) : '', a.length ? h('div', { className: 'acts' }, a) : '');
+}
 function renderSide() {
   const box = $('#inspector');
   box.innerHTML = '';
@@ -976,22 +1079,22 @@ function renderSide() {
     if (t === 'panel' ? !findPanel(S.sel.id) : !findBlock(S.sel.id)) S.sel = null;
     else if (t === 'group' && !groupOf(S.sel.id)) S.sel = { t: 'block', id: S.sel.id };
   }
-  renderCrumbs();
   if (!S.page) return;
   const pid = selPanelId();
   const parts = !S.sel ? pageInspector()
-    : S.sel.t === 'panel' ? [...(findPanel(pid).drawerOf ? drawerProps(pid) : panelProps(pid)), ...addElements(pid)]
+    : S.sel.t === 'panel' ? (findPanel(pid).drawerOf ? drawerProps(pid) : panelProps(pid))
     : S.sel.t === 'group' ? groupInspector(S.sel.id)
     : blockInspector(S.sel.id);
-  box.append(h('section', { className: 'sec' }, ...parts));
+  box.append(...parts.flat().filter(Boolean));
+  renderCrumbs();
 }
 function renderCrumbs() {
   const nav = $('#crumbs');
+  if (!nav || !S.page) return;
   nav.innerHTML = '';
-  if (!S.page) return;
   const pid = selPanelId(), p = pid && findPanel(pid).panel;
   const g = S.sel && S.sel.t !== 'panel' ? groupOf(S.sel.id) : null;
-  const trail = [[S.page.name, null]];
+  const trail = [[S.name || S.page.name, null]];
   if (S.sel && S.sel.t !== 'panel' && !p) trail.push(['Outside the panels', undefined]);
   const dOf = pid && findPanel(pid).drawerOf;
   if (dOf) trail.push([short(dOf.name), { t: 'panel', id: dOf.id }]);
@@ -1006,34 +1109,32 @@ function renderCrumbs() {
   });
 }
 
-// the panel's "Add an element" palette (what used to sit above the element list)
-function addElements(pid) {
-  const { panel: p } = findPanel(pid);
-  return [
-    h('div', { className: 'head add' }, 'Add an element'),
-    h('div', { className: 'row palette' }, Object.entries(ELEMENTS).map(([k, e]) =>
-      h('button', { className: 'small', title: e.tip, onclick: () => addElement(p, k) }, k))),
-    p.blocks.length ? '' : h('p', { className: 'hint' }, 'This panel is empty: add an element here, or a ready-made piece from Add.'),
-  ];
-}
-
+// the page's own settings (nothing selected, or "Page settings" in the page menu)
 function pageInspector() {
   const tops = MK.tops(S.page), last = S.page.panels.length - 1;
   const bottom = last >= 0 ? tops[last] + Math.round(S.page.panels[last].height) : 0;
-  const f = S.opened, order = S.order.pages.filter(p => S.designs.includes(p)), on = !!f && order.includes(f);
-  const home = order.includes(S.order.default) ? S.order.default : order[0];
+  const f = S.opened, order = pageOrder(), on = !!f && order.includes(f), home = homeOf(order);
+  const plain = f && f !== 'settings.html';
   return [
-    h('h3', {}, S.page.name, h('small', {}, f ? `screens\\${f}` : 'not saved yet')),
-    !f ? h('p', { className: 'hint' }, 'Save it to put it in the swipe order.')
-      : f === 'settings.html' ? h('p', { className: 'hint' }, 'The settings page opens with a swipe up, not in the swipe order.')
-      : h('div', { className: 'grid' },
-        field('Show', h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: on,
-          onchange: e => showPage(f, e.target.checked) }), on ? `page ${order.indexOf(f) + 1} of ${order.length}` : 'not in the swipe order')),
-        field('Home', h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: f === home, disabled: !on || f === home,
-          onchange: () => saveOrder(order, f) }), f === home ? 'shown when Rainmeter starts' : 'show this page when Rainmeter starts'))),
-    h('p', {}, `${S.page.panels.length} panels; the last one ends at y ${bottom} of 3840.`),
-    bottom > PAGE_END ? h('p', { className: 'warn' }, `That's past ${PAGE_END}: the page dots and the input buttons sit at the bottom (y 3790).`) : '',
-    h('p', { className: 'hint' }, 'Saving keeps the previous version in maker\\backups\\. Install rebuilds the skin from the saved pages.'),
+    ph(S.name || S.page.name, f ? `Page · screens\\${f}` : 'Page · not saved yet',
+      plain ? h('button', { className: 'danger', onclick: () => deletePage(f) }, 'Delete page') : ''),
+    sec('Page', !f ? 'not saved yet' : f === 'settings.html' ? 'swipe up' : on ? `page ${order.indexOf(f) + 1} of ${order.length}` : 'hidden', true,
+      h('div', { className: 'grid' },
+        field('Name', text(S.name, v => { S.name = v.trim(); renderSwitcher(); renderStatus(); },
+          { title: 'Its file in screens\\ (letters, numbers, - and _). Save to use the new name; the old file stays.' })),
+        plain ? field('Show', h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: on,
+          onchange: e => showPage(f, e.target.checked) }), on ? `page ${order.indexOf(f) + 1} of ${order.length}` : 'not in the swipe order')) : '',
+        plain ? field('Home', h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: f === home, disabled: !on || f === home,
+          onchange: () => saveOrder(order, f) }), f === home ? 'shown when Rainmeter starts' : 'show it when Rainmeter starts')) : ''),
+      !f ? h('p', { className: 'hint' }, 'Save it to put it in the swipe order.')
+        : f === 'settings.html' ? h('p', { className: 'hint' }, 'The settings page opens with a swipe up, not in the swipe order.') : '',
+      plain ? h('p', { className: 'hint' }, 'Drag pages in the page menu (top left) to change their order.') : ''),
+    sec('Room', `ends at ${bottom}`, true,
+      h('p', {}, `${S.page.panels.length} panels; the last one ends at y ${bottom} of 3840.`),
+      bottom > PAGE_END ? h('p', { className: 'warn' }, `That's past ${PAGE_END}: the page dots and the input buttons sit at the bottom (y 3790).`) : ''),
+    sec('Saving and installing', '', false, h('p', { className: 'hint' },
+      'Save keeps the previous version in maker\\backups\\. Install rebuilds the skin from the saved pages. ' +
+      'Designs (in the page menu) keeps a snapshot of all your pages.')),
   ];
 }
 
@@ -1064,30 +1165,28 @@ function groupInspector(id) {
   const named = mates.some(b => (b.comments || []).length);
   const by = k => scaleGroup(id, k);
   const others = p ? allBoxes().filter(x => x !== p) : [];
-  const pos = groupPos(id);
+  const pos = groupPos(id), sc = Math.round(groupScale(mates) * 100);
   return [
-    h('h3', {}, groupName(mates), h('small', {}, `group of ${mates.length}`)),
-    h('div', { className: 'grid' },
-      field('Name', text(named ? groupName(mates) : '', v => edit(() => setGroupName(mates, v), `g${id}n`), { placeholder: `Group of ${mates.length}` })),
-      // its top-left corner (the leftmost and topmost of its pieces); the pieces keep their places in it
-      field('Left', num(pos.left, '', v => v !== null && edit(() => moveGroupTo(id, v, null), `g${id}x`))),
-      field(p ? 'Top (in panel)' : 'Top', num(pos.top, '', v => v !== null && edit(() => moveGroupTo(id, null, v), `g${id}y`))),
-      // its size against how it was added (the buttons change it too); applied on Enter or leaving the field
-      field('Scale %', h('input', { type: 'number', value: Math.round(groupScale(mates) * 100), step: 1, min: 10,
-        title: 'Type a size, then Enter',
-        onchange: e => { const v = +e.target.value; if (v > 0) by(v / 100 / groupScale(groupMates(id))); } }))),
-    h('div', { className: 'row' },
-      h('button', { className: 'small', onclick: () => by(0.9) }, '− 10 %'),
-      h('button', { className: 'small', onclick: () => by(1 / 0.9) }, '+ 10 %')),
-    h('p', { className: 'hint' }, 'Drag it in the preview, or nudge it with the arrow keys (Shift: 10 px). ' +
-      'Double-click one of its elements to change that element on its own.'),
-    ...tapProps(mates, `g${id}tap`),
-    h('div', { className: 'row' },
-      h('button', { onclick: () => ungroup(id) }, 'Ungroup'),
-      h('button', { className: 'danger', onclick: () => delGroup(id) }, 'Delete group')),
-    others.length ? h('div', { className: 'row' }, h('label', {}, 'Move to ',
-      h('select', { onchange: e => e.target.value && moveToPanel(id, e.target.value) },
-        h('option', { value: '' }, 'another panel…'), others.map(o => h('option', { value: o.id }, boxName(o)))))) : '',
+    ph(groupName(mates), `Group of ${mates.length} elements${p ? '' : ' · outside the panels'}`,
+      h('button', { title: 'Make its elements separate', onclick: () => ungroup(id) }, 'Ungroup'),
+      others.length ? h('select', { title: 'Move it to another panel', onchange: e => e.target.value && moveToPanel(id, e.target.value) },
+        h('option', { value: '' }, 'Move to…'), others.map(o => h('option', { value: o.id }, boxName(o)))) : '',
+      h('button', { className: 'danger', onclick: () => delGroup(id) }, 'Delete')),
+    sec('Place', `${pos.left}, ${pos.top} · ${sc} %`, true,
+      h('div', { className: 'grid' },
+        field('Name', text(named ? groupName(mates) : '', v => edit(() => setGroupName(mates, v), `g${id}n`), { placeholder: `Group of ${mates.length}` })),
+        // its top-left corner (the leftmost and topmost of its pieces); the pieces keep their places in it
+        field('Left', num(pos.left, '', v => v !== null && edit(() => moveGroupTo(id, v, null), `g${id}x`))),
+        field(p ? 'Top (in panel)' : 'Top', num(pos.top, '', v => v !== null && edit(() => moveGroupTo(id, null, v), `g${id}y`))),
+        // its size against how it was added (the buttons change it too); applied on Enter or leaving the field
+        field('Size %', h('div', { className: 'stretch' },
+          h('input', { type: 'number', value: sc, step: 1, min: 10, title: 'Type a size, then Enter',
+            onchange: e => { const v = +e.target.value; if (v > 0) by(v / 100 / groupScale(groupMates(id))); } }),
+          h('button', { className: 'small', onclick: () => by(0.9) }, '−10'),
+          h('button', { className: 'small', onclick: () => by(1 / 0.9) }, '+10')))),
+      h('p', { className: 'hint' }, 'Drag it in the preview, or nudge it with the arrow keys (Shift: 10 px). ' +
+        'Double-click one of its elements to change just that one.')),
+    tapSec(mates, `g${id}tap`),
   ];
 }
 
@@ -1106,26 +1205,42 @@ function tapProps(blocks, k) {
   const inG = first.getAttribute('data-in') || '', tapG = first.getAttribute('data-tap') || '';
   const list = 'tapgroups';
   const names = h('datalist', { id: list }, tapGroupNames().map(n => h('option', { value: n })));
-  const doV = tapG ? (first.getAttribute('data-tap-do') || 'toggle') : '';
-  return [h('div', { className: 'slot' }, h('div', { className: 'k' }, 'Tap'), names, h('div', { className: 'grid' },
-    field('In group', text(inG, v => setAll('in', e => attr(e, 'data-in', cleanGroup(v))),
-      { placeholder: 'none', list, title: 'A group of elements a tap on another element shows or hides (hidden until then)' })),
+  const doV0 = tapG ? (first.getAttribute('data-tap-do') || 'toggle') : '';
+  // "hides or shows": a toggle on a group that starts shown (data-tap-start="shown")
+  const doV = doV0 === 'toggle' && first.getAttribute('data-tap-start') === 'shown' ? 'toggle-shown' : doV0;
+  return [names, h('div', { className: 'grid' },
     field('A tap on it', h('select', { onchange: e => {
       const d = e.target.value;
       setAll('do', x => {
-        if (!d) { ['data-tap', 'data-tap-do', 'data-tap-seconds'].forEach(a => x.removeAttribute(a)); return; }
-        x.setAttribute('data-tap-do', d);
+        if (!d) { ['data-tap', 'data-tap-do', 'data-tap-seconds', 'data-tap-start'].forEach(a => x.removeAttribute(a)); return; }
+        x.setAttribute('data-tap-do', d === 'toggle-shown' ? 'toggle' : d);
+        attr(x, 'data-tap-start', d === 'toggle-shown' ? 'shown' : '');
         if (!x.getAttribute('data-tap')) x.setAttribute('data-tap', tapGroupNames().find(n => n !== inG) || 'controls');
       }, 0);
       renderSide();
-    } }, [['', 'does nothing'], ['toggle', 'shows or hides'], ['show', 'shows'], ['hide', 'hides']]
+    } }, [['', 'does nothing'], ['toggle', 'shows or hides'], ['toggle-shown', 'hides or shows (starts shown)'],
+      ['show', 'shows'], ['hide', 'hides']]
       .map(([v, t]) => h('option', { value: v, selected: v === doV }, t)))),
     doV ? field('Group', text(tapG, v => setAll('tg', e => attr(e, 'data-tap', cleanGroup(v)), 0), { placeholder: 'controls', list })) : '',
     doV ? field('Back after s', num(MK.px(first.getAttribute('data-tap-seconds')), 'stays',
       v => setAll('ts', e => attr(e, 'data-tap-seconds', v ? String(v) : ''), 0))) : '',
-  ), h('p', { className: 'hint' }, 'Put the elements that come and go in a group (In group), then pick what a tap on ' +
-    'another element does to it. On the screen, a group starts hidden unless every tap on it hides it; here it always shows.'))];
+    field('It comes and goes with', text(inG, v => setAll('in', e => attr(e, 'data-in', cleanGroup(v))),
+      { placeholder: 'no group', list, title: 'A group of elements a tap on another element shows or hides (hidden until then)' })),
+  ), h('details', { className: 'more' }, h('summary', {}, 'How taps work'), h('p', { className: 'hint' },
+    'Put the elements that come and go in a group (It comes and goes with), then pick what a tap on another element ' +
+    'does to that group. A group starts hidden unless every tap on it hides it or it starts shown. "Taps" under the ' +
+    'preview shows the groups as they start or after the tap. To swap two groups, put two taps on the same spot: one ' +
+    '"shows or hides" the new group, the other "hides or shows" the old one.'))];
 }
+// what a tap does, in a few words (the section's summary)
+function tapSum(blocks) {
+  const e = MK.toEl(blocks[0].html), inG = e.getAttribute('data-in'), tg = e.getAttribute('data-tap');
+  const parts = [];
+  if (tg) parts.push(`${{ toggle: 'shows or hides', show: 'shows', hide: 'hides' }[e.getAttribute('data-tap-do') || 'toggle']} ${tg}`);
+  if (inG) parts.push(`comes with ${inG}`);
+  return parts.join(' · ') || 'nothing';
+}
+const tapSec = (blocks, k) => { const sum = tapSum(blocks); return sec('Show or hide on a tap', sum, sum !== 'nothing', ...tapProps(blocks, k)); };
 
 function panelProps(id) {
   const { panel: p, index } = findPanel(id);
@@ -1139,55 +1254,52 @@ function panelProps(id) {
   const pcs = pv ? pv.ownerDocument.defaultView.getComputedStyle(pv) : null;
   const pst = (k, prop, v) => edit(() => { const e = MK.toEl(p.html); MK.styleSet(e, prop, v); p.html = e.outerHTML; }, key(k));
   const bg = MK.styleGet(pe, 'background') || MK.styleGet(pe, 'background-color');
+  const small = boxOf(p).w <= COL && !findPanel(id).drawerOf;
   return [
-    h('h3', {}, short(p.name), h('small', {}, `y ${tops[index]}–${tops[index] + Math.round(p.height)}`)),
-    h('div', { className: 'grid' },
+    ph(short(p.name), `${libSize(p)} panel · y ${tops[index]}–${tops[index] + Math.round(p.height)}`,
+      h('button', { onclick: () => dupPanel(index) }, 'Duplicate'),
+      h('button', { title: 'Keep a copy in Saved panels, to add to any page from + Add', onclick: () => saveToLibrary(p) }, 'Save as ready-made'),
+      h('button', { className: 'danger', onclick: () => delPanel(index) }, 'Delete')),
+    p.blocks.length ? '' : h('p', { className: 'hint', style: 'margin:10px 16px' }, 'It\'s empty: use + Add under the preview to put something in it.'),
+    sec('Place', `${Math.round(p.height)} tall${p.beside ? ' · beside the one before' : ''}`, true,
+      h('div', { className: 'grid' },
+        field('Height', num(Math.round(p.height), '', v => v !== null && v > 20 && edit(() => { p.height = v; }, key('h')))),
+        p.beside && index ? '' :
+          field(index ? 'Gap above' : 'Top', num(Math.round(p.gap), '', v => v !== null && edit(() => { p.gap = v; }, key('g'))))),
+      // small panels: side by side with the one before, in the same row
+      index && (p.beside || (boxOf(p).w < 1000 && rowFree(S.page.panels, index))) ? h('label', { className: 'check' },
+        h('input', { type: 'checkbox', checked: !!p.beside,
+          onchange: e => edit(() => { p.beside = e.target.checked; p.gap = p.beside ? 0 : 40; }) }),
+        ` Beside "${short(S.page.panels[index - 1].name)}" (same row)`) : '',
+      h('div', { className: 'row' },
+        h('button', { className: 'small', onclick: () => movePanel(index, index - 1), disabled: index === 0 }, 'Move up'),
+        h('button', { className: 'small', onclick: () => movePanel(index, index + 1), disabled: index === S.page.panels.length - 1 }, 'Move down'),
+        ...(small ? [
+          h('button', { className: 'small', onclick: () => movePanelSide(index, -1), disabled: !sideways(index, -1) }, 'Move left'),
+          h('button', { className: 'small', onclick: () => movePanelSide(index, 1), disabled: !sideways(index, 1) }, 'Move right')] : []))),
+    sec('Look', cur || 'no accent', true, h('div', { className: 'grid' },
       field('Name', text(p.name, v => edit(() => { p.name = v; }, key('n')))),
+      field('Accent', h('select', { onchange: e => setAccent(p, cur, e.target.value) },
+        [h('option', { value: '' }, '(none)')].concat(accs.map(a => h('option', { value: a.name, selected: a.name === cur }, a.name))))),
       field('Background', color(bg, bg ? '' : 'page default', v => pst('bg', 'background', v))),
       field('Edge colour', color(MK.styleGet(pe, 'border-color'), pcs ? rgbHex(pcs.borderTopColor) : '', v => pst('bc', 'border-color', v))),
       field('Edge width', num(MK.px(MK.styleGet(pe, 'border-width')), pcs ? Math.round(parseFloat(pcs.borderTopWidth)) : '',
-        v => pst('bw', 'border-width', v === null ? null : `${v}px`))),
-      field('Accent', h('select', {
-        onchange: e => setAccent(p, cur, e.target.value),
-      }, [h('option', { value: '' }, '(none)')].concat(accs.map(a => h('option', { value: a.name, selected: a.name === cur }, a.name))))),
-      field('Height', num(Math.round(p.height), '', v => v !== null && v > 20 && edit(() => { p.height = v; }, key('h')))),
-      p.beside && index ? '' :
-        field(index ? 'Gap above' : 'Top', num(Math.round(p.gap), '', v => v !== null && edit(() => { p.gap = v; }, key('g')))),
-    ),
-    // small panels: side by side with the one before, in the same row
-    index && (p.beside || (boxOf(p).w < 1000 && rowFree(S.page.panels, index))) ? h('label', { className: 'check' },
-      h('input', { type: 'checkbox', checked: !!p.beside,
-        onchange: e => edit(() => { p.beside = e.target.checked; p.gap = p.beside ? 0 : 40; }) }),
-      ` Beside "${short(S.page.panels[index - 1].name)}" (same row)`) : '',
-    h('div', { className: 'row' },
-      h('button', { onclick: () => movePanel(index, index - 1), disabled: index === 0 }, 'Move up'),
-      h('button', { onclick: () => movePanel(index, index + 1), disabled: index === S.page.panels.length - 1 }, 'Move down'),
-      ...(boxOf(p).w <= COL && !findPanel(id).drawerOf ? [
-        h('button', { onclick: () => movePanelSide(index, -1), disabled: !sideways(index, -1) }, 'Move left'),
-        h('button', { onclick: () => movePanelSide(index, 1), disabled: !sideways(index, 1) }, 'Move right')] : []),
-      h('button', { onclick: () => dupPanel(index) }, 'Duplicate'),
-      h('button', { className: 'danger', onclick: () => delPanel(index) }, 'Delete'),
-    ),
-    h('div', { className: 'row' },
-      h('button', { title: 'Keep a copy in Saved panels (maker\\library.html), to add to any page later from "Load panel design"',
-                    onclick: () => saveToLibrary(p) }, 'Save as ready-made')),
-    ...expandProps(p),
+        v => pst('bw', 'border-width', v === null ? null : `${v}px`))))),
+    sec('Expands on a tap', p.drawer ? 'yes' : 'no', !!p.drawer, ...expandProps(p)),
   ];
 }
 // ---------- expandable panels: a tap on the panel opens its drawer over the panels below ----------
 function expandProps(p) {
   const d = p.drawer;
   return [
-    h('div', { className: 'head' }, 'Expands on tap'),
     h('div', { className: 'grid' },
       field('Expands', h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !!d,
         onchange: e => e.target.checked ? addDrawer(p) : delDrawer(p) }),
         d ? 'a tap opens its expanded part' : 'add a part that opens on a tap')),
       d ? field('Show it', h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: !!d.open,
         onchange: e => { d.open = e.target.checked; renderPreview(); } }), 'open in the preview')) : ''),
-    d ? h('div', { className: 'row' }, h('button', { onclick: () => select({ t: 'panel', id: d.id }) }, 'Edit the expanded part')) : '',
-    h('p', { className: 'hint' }, 'On the screen a tap on the panel opens it over the panels below; a tap on the panel ' +
-      'again, or anywhere else, closes it, and so do 30 seconds. One opens at a time.'),
+    d ? h('div', { className: 'row' }, h('button', { className: 'small', onclick: () => select({ t: 'panel', id: d.id }) }, 'Edit the expanded part')) : '',
+    h('p', { className: 'hint' }, 'A tap opens it over the panels below. Another tap, a tap anywhere else, or 30 seconds close it.'),
   ];
 }
 function addDrawer(p) {
@@ -1229,17 +1341,15 @@ function drawerProps(id) {
   const de = MK.toEl(d.html);
   const bg = MK.styleGet(de, 'background') || MK.styleGet(de, 'background-color');
   return [
-    h('h3', {}, 'Expanded', h('small', {}, `of ${short(p.name)}, y ${top}–${top + Math.round(d.height)}`)),
-    h('div', { className: 'grid' },
+    ph('Expanded', `Opens from ${short(p.name)} · y ${top}–${top + Math.round(d.height)}`,
+      h('button', { onclick: () => select({ t: 'panel', id: p.id }) }, 'Back to the panel'),
+      h('button', { className: 'danger', onclick: () => delDrawer(p) }, 'Remove')),
+    sec('Place', `${Math.round(d.height)} tall`, true, h('div', { className: 'grid' },
       field('Background', color(bg, '', v => edit(() => { const e = MK.toEl(d.html); MK.styleSet(e, 'background', v); d.html = e.outerHTML; }, key('bg')))),
       field('Height', num(Math.round(d.height), '', v => v !== null && v > 20 && edit(() => { d.height = v; }, key('h')))),
       // below the panel's bottom edge (negative: over the panel)
       field('Gap', num(Math.round(d.gap), '', v => v !== null && edit(() => { d.gap = v; }, key('g'))))),
-    h('p', { className: 'hint' }, 'Shown here while it, or one of its elements, is selected. It opens over the panels ' +
-      'below it, so make its background solid.'),
-    h('div', { className: 'row' },
-      h('button', { onclick: () => select({ t: 'panel', id: p.id }) }, 'Back to the panel'),
-      h('button', { className: 'danger', onclick: () => delDrawer(p) }, 'Remove')),
+      h('p', { className: 'hint' }, 'Shown here while it or one of its elements is picked. It opens over the panels below, so give it a solid background.')),
   ];
 }
 function setAccent(p, from, to) {
@@ -1283,18 +1393,51 @@ function emptyPanel(name, accent) {
 // ---------- the toolbar: ready-made items (presets.js), added as a group of separate elements ----------
 const CONTENT_W = 900;   // panels span x 50–1050; their content x 100–1000
 let lastGroup = null;    // where the last group went: the next one goes beside it if it fits
+const OPEN_SECS = new Set();   // ready-made sections left open (kept while the maker is open)
+function openAdd(on = $('#drawer').hidden) {
+  $('#drawer').hidden = !on;
+  $('#add').setAttribute('aria-expanded', String(on));
+  if (on) { renderTools(); $('#find').focus(); }
+}
+// where Add puts things: the selected panel (or the one holding the selection)
+function addTarget() { const pid = selPanelId(); return pid ? findPanel(pid)?.panel || null : null; }
 function renderTools() {
-  const box = $('#toolList');
-  box.innerHTML = '';
-  PRESETS.SECTIONS.forEach((sec, i) => {
-    const sw = (MK.accents(S.page ? S.page.css : '').find(a => a.name === sec.accent) || {}).color || '#555';
-    box.append(h('details', { open: i === 0, style: `--sw:${sw}` }, h('summary', {}, sec.name),
-      sec.items.map(it => h('div', { className: 'item' }, h('div', { className: 'nm' }, it.name),
-        h('div', { className: 'styles' }, it.styles.map(st => h('button', {
-          title: `Add ${sec.name} ${it.name.toLowerCase()}${it.styles.length > 1 ? ` as ${st.toLowerCase()}` : ''}`,
-          onclick: () => addPreset(sec, it, st),
-        }, it.styles.length > 1 ? st : 'Add')))))));
+  if ($('#drawer').hidden || !S.page) return;
+  const box = $('#toolList'), q = $('#find').value.trim().toLowerCase();
+  const p = addTarget(), dOf = p && findPanel(p.id).drawerOf;
+  $('#into').replaceChildren(...(p ? ['Adds to ', h('b', {}, dOf ? `${short(dOf.name)} › expanded` : short(p.name)), '. Pick another panel to add there.']
+    : ['No panel picked: what you add goes in a new panel at the end.']));
+  const hit = (...words) => !q || words.some(w => (w || '').toLowerCase().includes(q));
+  const out = [];
+  const basics = Object.entries(ELEMENTS).filter(([k, e]) => hit(k, e.tip));
+  if (basics.length) out.push(h('h4', {}, 'Basics'), h('div', { className: 'chips' }, basics.map(([k, e]) =>
+    h('button', { title: e.tip, onclick: () => addBasic(k) }, k))));
+  const panels = [
+    ['Empty panel', 'An empty frame, below the selected panel', () => newPanel()],
+    ['Saved panel…', 'One of your saved panels (a panel\'s "Save as ready-made")', () => { S.libTab = 'lib'; openLibrary(); }],
+    ['From a page…', 'A copy of a panel that\'s on one of your pages', () => { S.libTab = 'pages'; openLibrary(); }],
+  ].filter(([k, t]) => hit(k, t, 'panel'));
+  if (panels.length) out.push(h('h4', {}, 'Panels'), h('div', { className: 'chips' }, panels.map(([k, t, fn]) => h('button', { title: t, onclick: fn }, k))));
+  const secs = PRESETS.SECTIONS.map(sec => [sec, sec.items.filter(it => hit(sec.name, it.name, ...it.styles))]).filter(([, its]) => its.length);
+  if (secs.length) out.push(h('h4', {}, 'Ready-made'));
+  secs.forEach(([sec, its]) => {
+    const sw = (MK.accents(S.page.css).find(a => a.name === sec.accent) || {}).color || '#555';
+    out.push(h('details', { open: !!q || OPEN_SECS.has(sec.name), style: `--sw:${sw}`,
+      ontoggle: e => { if (!q) (e.target.open ? OPEN_SECS.add(sec.name) : OPEN_SECS.delete(sec.name)); } },
+    h('summary', {}, h('i'), sec.name, h('span', { className: 'n' }, its.length)),
+    its.map(it => h('div', { className: 'item' }, h('div', { className: 'nm' }, it.name),
+      h('div', { className: 'chips' }, it.styles.map(st => h('button', {
+        title: `Add ${sec.name} ${it.name.toLowerCase()}${it.styles.length > 1 ? ` as ${st.toLowerCase()}` : ''}`,
+        onclick: () => addPreset(sec, it, st),
+      }, it.styles.length > 1 ? st : 'Add')))))));
   });
+  if (!out.length) out.push(h('p', { className: 'none' }, `Nothing matches "${q}". Try a sensor (temperature, fan, clock) or "panel".`));
+  box.replaceChildren(...out);
+}
+// a basic element goes in the selected panel; with none picked, in a new one
+function addBasic(kind) {
+  if (!addTarget()) newPanel();
+  addElement(addTarget(), kind);
 }
 // how far down a panel's elements reach (from its top), as drawn in the preview
 function contentBottom(p) {
@@ -1378,25 +1521,81 @@ const ELEMENTS = {
     html: a => `<div style="position:absolute; left:100px; top:0px"><span data-lc="label" style="font:400 34px 'Bahnschrift'; color:#E8F1FF">Label</span></div>` },
   'Title': { tip: 'Fixed text in the accent colour, spaced out',
     html: a => `<div class="${a.name || ''}" style="position:absolute; left:100px; top:0px"><span data-lc="label" style="font:600 34px 'Bahnschrift'; letter-spacing:8px; color:var(--acc, ${a.color})">TITLE</span></div>` },
-  'Text': { tip: 'A sensor\'s value as text (the clock and date too)',
-    html: a => `<div style="position:absolute; left:100px; top:0px"><span data-lc="text" data-sensor="CPULOAD" data-align="left" style="font:400 72px 'Bahnschrift'; line-height:1; color:#F4F8FF">32</span></div>` },
+  'Sensor value': { tip: 'A sensor\'s value with its unit, and a label above, below or beside it (or none); the clock and date too',
+    html: a => ELS.value({ sensor: 'CPULOAD', sample: 32, unit: '%', label: 'Load', pos: 'above' }) },
   'Bar': { tip: 'A sensor as a segmented bar',
     html: a => `<div data-lc="bar" data-sensor="RAMLOAD" data-segments="40" data-gap="5" data-on="${a.color}" data-off="#1A2436" data-sample="42" style="position:absolute; left:100px; top:0px; width:800px; height:44px"></div>` },
-  'Arc': { tip: 'A sensor as a round gauge',
-    html: a => `<div data-lc="arc" data-sensor="CPULOAD" data-start="226.8" data-sweep="270" data-thickness="24" data-round data-on="${a.color}" data-off="#12203A" data-sample="40" style="position:absolute; left:100px; top:0px; width:300px; height:300px"></div>` },
+  'Gauge': { tip: 'A sensor as a round gauge, its value inside and a label; a second gauge inside it if you want one',
+    html: a => ELS.gauge({ sensor: 'CPULOAD', sample: 40, unit: '%', label: 'Load', on: a.color, max: 100 }) },
   'Chart': { tip: 'A sensor\'s history as a line chart',
     html: a => `<div data-lc="chart" data-sensor="CPULOAD" data-step="6" data-color="${a.color}" data-fill-color="${a.color}26" data-line-width="3" style="position:absolute; left:100px; top:0px; width:800px; height:120px; border-bottom:2px solid #1A2840"></div>` },
   'Divider': { tip: 'A thin line',
     html: a => `<div style="position:absolute; left:100px; top:0px; width:800px; height:2px; background:#1A2840"></div>` },
+  // an invisible touch area over the whole panel (size it to the part that should react): opens a page, or the second clock
+  'Tap area': { tip: 'An invisible area a tap acts on: open another page, or show the second clock', top: 0,
+    html: a => `<div data-lc="button" data-action="page" data-page="${TAP_PAGES()[0] || ''}" style="position:absolute; left:${a.box.x}px; top:0px; width:${a.box.w}px; height:${a.height}px"></div>` },
 };
+// the pages a tap area can open: the swipe order, without this page
+const TAP_PAGES = () => S.order.pages.filter(f => S.designs.includes(f) && f !== S.opened);
+// what a tap area does (data-action): the ones the inspector can set, and how they read
+const TAP_ACTIONS = { page: 'Open a page', timezone: 'Second clock' };
 function addElement(p, kind) {
   const acc = accentOf(p.html);
-  const html = ELEMENTS[kind].html({ name: acc, color: accentColor(acc) }).replace(' class=""', '');
-  const b = { id: MK.newId(), html, comments: [], rel: Math.round(Math.min(p.height - 60, Math.max(40, p.height / 2 - 40))) };
+  const html = ELEMENTS[kind].html({ name: acc, color: accentColor(acc), box: boxOf(p), height: Math.round(p.height) }).replace(' class=""', '');
+  const rel = ELEMENTS[kind].top ?? Math.round(Math.min(p.height - 60, Math.max(40, p.height / 2 - 40)));
+  const b = { id: MK.newId(), html, comments: [], rel };
   edit(() => p.blocks.push(b));
   select({ t: 'block', id: b.id });
 }
 
+// the page's second-clock taps (tap areas with data-action="timezone"), in panels, drawers or outside the panels
+const clockTaps = () => [...allBoxes().flatMap(p => p.blocks), ...S.page.free]
+  .filter(b => slotsOf(MK.toEl(b.html)).some(z => z.dataset.lc === 'button' && z.dataset.action === 'timezone'));
+// a tap area's action: its own attributes, and the other action's taken away
+function setTapAction(x, act) {
+  ['data-page', 'data-tz', 'data-tz-name', 'data-seconds'].forEach(a => x.removeAttribute(a));
+  x.setAttribute('data-action', act);
+  if (act === 'page') x.setAttribute('data-page', TAP_PAGES()[0] || '');
+  // the builder's fallback if Windows' time zone data can't be read (the city itself comes from the settings page)
+  if (act === 'timezone') {
+    // the page's Seconds (shared by its second-clock taps), else 5
+    const other = clockTaps().map(b => slotsOf(MK.toEl(b.html)).find(z => z.dataset.action === 'timezone').dataset.seconds).find(Boolean);
+    x.setAttribute('data-tz', '-3'); x.setAttribute('data-tz-name', 'Buenos Aires'); x.setAttribute('data-seconds', other || '5');
+  }
+}
+
+// ---------- the combined elements (elements.js): their own section ----------
+const EL_KIND = { value: 'Sensor value', gauge: 'Gauge' };
+const EL_PART = { value: 'Value', unit: 'Unit', outer: 'Gauge', inner: 'Second gauge' };
+function elSection(el, upd) {
+  const kind = el.dataset.el, P = x => ELS.part(el, x);
+  if (kind === 'value') {
+    const lb = ELS.labelOf(el), u = P('unit'), live = !!(u && u.dataset.lc);
+    return sec('Sensor value', `${lb.pos ? `“${lb.text}” ${lb.pos}` : 'no label'}${u ? ` · ${u.textContent}` : ''}`, true, h('div', { className: 'grid' },
+      field('Label', h('select', { onchange: e => { upd('elpos', x => ELS.setLabel(x, e.target.value)); renderSide(); } },
+        Object.entries(ELS.POS).map(([v, n]) => h('option', { value: v, selected: v === lb.pos }, n)))),
+      lb.pos ? field('Label text', text(lb.text, v => upd('eltext', x => ELS.setLabel(x, ELS.labelOf(x).pos, v)))) : '',
+      field('Unit', text(live ? '' : u ? u.textContent : '', v => upd('elunit', x => ELS.setUnit(x, v, false)),
+        { placeholder: live ? '°C / °F' : 'none', disabled: live })),
+      field('°C / °F', h('input', { type: 'checkbox', checked: live, title: 'The unit follows the temperature setting (°C or °F)',
+        onchange: e => { upd('ellive', x => ELS.setUnit(x, e.target.checked ? '' : '°C', e.target.checked)); renderSide(); } })),
+    ));
+  }
+  if (kind === 'gauge') {
+    const l1 = P('label'), inner = P('inner'), l2 = P('label2'), mid = P('mid');
+    const check = (k, on, fn) => h('input', { type: 'checkbox', checked: on, onchange: e => { upd(k, x => fn(x, e.target.checked)); renderSide(); } });
+    return sec('Gauge', [mid ? 'value inside' : '', l1 ? `“${l1.textContent}”` : '', inner ? `second gauge · ${sensorWords(inner.dataset.sensor)}` : ''].filter(Boolean).join(' · ') || 'just the ring', true,
+      h('div', { className: 'grid' },
+        field('Value inside', check('elmid', !!mid, (x, on) => ELS.setMid(x, on))),
+        field('Label', check('ell1', !!l1, (x, on) => ELS.setGaugeLabel(x, 'label', on))),
+        l1 ? field('Label text', text(l1.textContent, v => upd('ell1t', x => ELS.setGaugeLabel(x, 'label', true, v)))) : '',
+        field('Second gauge', check('elin', !!inner, (x, on) => ELS.setInner(x, on))),
+        inner ? field('Its label', check('ell2', !!l2, (x, on) => ELS.setGaugeLabel(x, 'label2', on))) : '',
+        inner && l2 ? field('Its label text', text(l2.textContent, v => upd('ell2t', x => ELS.setGaugeLabel(x, 'label2', true, v)))) : ''),
+      inner ? h('p', { className: 'hint' }, 'The second gauge\'s sensor and colours are under Shows.') : '');
+  }
+  return null;
+}
 function blockInspector(id) {
   const f = findBlock(id);
   const { block: b, panel: p } = f;
@@ -1407,17 +1606,22 @@ function blockInspector(id) {
   // a change to the block's element (or one of its slots), as one undo step per field
   const upd = (k, fn) => edit(() => { const e = MK.toEl(b.html); fn(e); b.html = e.outerHTML; }, key(k));
   const pxField = (prop, ph) => num(MK.px(MK.styleGet(el, prop)), ph, v => upd(prop, e => MK.styleSet(e, prop, v === null ? null : `${v}px`)));
-  const out = [h('h3', {}, describe(b), h('small', {}, p ? 'element' : 'outside the panels'))];
   const textual = isTextual(el);   // text: Width and Height size its font
-  out.push(h('div', { className: 'grid' },
+  const place = (h('div', { className: 'grid' },
     field('Left', pxField('left', pcs ? Math.round(parseFloat(pcs.left)) : '')),
     p ? field('Top (in panel)', num(Math.round(b.rel), '', v => v !== null && edit(() => { b.rel = v; }, key('rel'))))
       : field('Top', pxField('top', '')),
-    ...(textual ? [field('Width', textDimField(id, 'w')), field('Height', textDimField(id, 'h'))]
+    ...(el.dataset.el === 'gauge' ? [field('Size', num(MK.px(MK.styleGet(el, 'width')), '', v => v > 0 && upd('gsize', e => {
+      const l = MK.styleGet(e, 'left'), tp = MK.styleGet(e, 'top');
+      scaleEl(e, v / (MK.px(MK.styleGet(e, 'width')) || v));
+      MK.styleSet(e, 'left', l); MK.styleSet(e, 'top', tp);
+    })))]
+      : textual ? [field('Width', textDimField(id, 'w')), field('Height', textDimField(id, 'h'))]
       : [field('Width', pxField('width', pcs ? Math.round(parseFloat(pcs.width)) : '')),
         field('Height', pxField('height', pcs ? Math.round(parseFloat(pcs.height)) : ''))]),
   ));
 
+  const shows = [], nSlots = slotsOf(el).length;
   // the live slots (data-lc) in it
   slotsOf(el).forEach((s, j) => {
     const t = s.dataset.lc, sen = (s.dataset.sensor || '').toUpperCase();
@@ -1441,6 +1645,32 @@ function blockInspector(id) {
     else if (['text', 'label'].includes(t) && !s.children.length)
       rows.push(field(t === 'label' ? 'Text' : 'Sample', text(s.textContent, v => us('txt', x => { x.textContent = v; }))));
     if (['bar', 'arc', 'chart', 'marker', 'needle'].includes(t)) rows.push(field('Sample', attr('data-sample', '0–100')));
+    // a Home Assistant tap area: which tile (ha-tiles.ini) it switches
+    if (t === 'button' && s.dataset.action === 'ha') rows.push(field('Tile', attr('data-tile', '1–6')));
+    // a tap area (the Tap area tool): what a tap does, and its settings
+    if (t === 'button' && (TAP_ACTIONS[s.dataset.action] || !s.dataset.action)) {
+      const act = s.dataset.action || 'page';
+      rows.push(field('Action', h('select', { onchange: e => { us('act', x => setTapAction(x, e.target.value)); renderSide(); } },
+        Object.entries(TAP_ACTIONS).map(([v, l]) => h('option', { value: v, selected: v === act }, l)))));
+      if (act === 'page') {
+        const cur = s.dataset.page || '', opts = TAP_PAGES();
+        if (cur && !opts.includes(cur)) opts.unshift(cur);
+        rows.push(field('Page', h('select', { onchange: e => us('page', x => x.setAttribute('data-page', e.target.value)) },
+          opts.map(f => h('option', { value: f, selected: f === cur },
+            f.replace(/\.html$/, '') + (S.order.pages.includes(f) ? '' : ' (not in the swipe order: the tap does nothing)'))))));
+      } else if (act === 'timezone') {
+        // the skin has one Seconds per page (every clock switches together), so it's set on all of the page's
+        // second-clock taps at once
+        const n = clockTaps().length;
+        rows.push(field('Seconds', num(MK.px(s.dataset.seconds), '5', v => edit(() => clockTaps().forEach(tb => {
+          const e = MK.toEl(tb.html), x = slotsOf(e).find(z => z.dataset.action === 'timezone');
+          if (v) x.setAttribute('data-seconds', String(v)); else x.removeAttribute('data-seconds');
+          tb.html = e.outerHTML;
+        }), key('secs')))));
+        rows.push(h('p', { className: 'hint', style: 'grid-column:1 / -1; margin:0' }, 'Every clock and date on the page shows the ' +
+          'Second clock city (settings page) for these seconds.' + (n > 1 ? ` The page has ${n} second-clock taps: they share this value.` : '')));
+      }
+    }
     if (['text', 'label'].includes(t)) {
       // as the element shows now: its own font, or the one it inherits
       const own = fontOf(s);
@@ -1483,14 +1713,17 @@ function blockInspector(id) {
     if (['text', 'bar', 'arc', 'needle'].includes(t) && sen)
       rows.push(field('Warn above', attr('data-warn', 'none')), field('Warn colour', attrColor('data-warn-color', '#FF3B3B')));
     if (t === 'text' && sen) rows.push(field('Decimals', attr('data-decimals', 'auto')));
-    out.push(h('div', { className: 'slot' }, h('div', { className: 'k' }, t + (sen ? ` · ${sen}` : '')), h('div', { className: 'grid' }, rows)));
+    // a tap area reads as one (its skin type, "button", means nothing here)
+    const head = t === 'button' && (TAP_ACTIONS[s.dataset.action] || !s.dataset.action) ? 'Tap action'
+      : EL_PART[s.dataset.elPart] || t + (sen ? ` · ${sen}` : '');
+    shows.push(h('div', { className: 'slot' }, nSlots > 1 ? h('div', { className: 'k' }, head) : '', h('div', { className: 'grid' }, rows)));
   });
 
   // a week strip (data-today labels): today's colour and weight, kept on the element around the labels
   if (el.querySelector('[data-today]') || el.matches('[data-today]')) {
     const host = el.matches('[data-today-color]') ? el : el.querySelector('[data-today-color]') || el;
     const path = e => (host === el ? e : e.querySelector('[data-today-color]') || e);
-    out.push(h('div', { className: 'slot' }, h('div', { className: 'k' }, 'Today'), h('div', { className: 'grid' },
+    shows.push(h('div', { className: 'slot' }, h('div', { className: 'k' }, 'Today'), h('div', { className: 'grid' },
       field('Colour', color(host.getAttribute('data-today-color'), '#FFB547', v => upd('tdc', e => {
         const x = path(e); v ? x.setAttribute('data-today-color', v) : x.removeAttribute('data-today-color'); }))),
       field('Bold', h('input', { type: 'checkbox', checked: (host.getAttribute('data-today-weight') || '700') >= '600',
@@ -1500,45 +1733,54 @@ function blockInspector(id) {
   // a plain box (a divider): its fill
   if (!slotsOf(el).length) {
     const bgv = MK.styleGet(el, 'background') || MK.styleGet(el, 'background-color');
-    out.push(h('div', { className: 'grid' }, field('Fill', color(bgv, pcs ? rgbHex(pcs.backgroundColor) : '', v => upd('fill', e => {
+    shows.push(h('div', { className: 'grid' }, field('Fill', color(bgv, pcs ? rgbHex(pcs.backgroundColor) : '', v => upd('fill', e => {
       MK.styleSet(e, 'background-color', null);
       MK.styleSet(e, 'background', v);
     })))));
   }
 
   // fixed text (captions, units)
-  const texts = textsOf(el);
+  const texts = textsOf(el).filter(x => !(el.dataset.el && x.dataset.elPart));
   if (texts.length) {
-    out.push(h('div', { className: 'slot' }, h('div', { className: 'k' }, 'Fixed text'),
-      h('div', { className: 'grid' }, texts.map((x, j) => field('Text', text(x.textContent, v => upd(`t${j}`, e => { textsOf(e)[j].textContent = v; })))))));
+    shows.push(h('div', { className: 'slot' }, h('div', { className: 'k' }, 'Fixed text'),
+      h('div', { className: 'grid' }, texts.map((x, j) => field('Text', text(x.textContent, v => upd(`t${j}`, e => {
+        textsOf(e).filter(y => !(e.dataset.el && y.dataset.elPart))[j].textContent = v; })))))));
   }
 
   // its group (a ready-made item): scaling, ungrouping and deleting it are on the group's own properties
   const g = groupOf(id);
-  if (!g) out.push(...tapProps([b], key('tap')));
-  if (g) out.push(h('p', { className: 'hint' }, 'Part of ',
-    h('button', { className: 'link', onclick: () => select({ t: 'group', id }) }, groupName(g)),
-    '. Dragging and the arrow keys move just this element.'));
-
   const others = allBoxes().filter(x => x !== p);
-  out.push(h('div', { className: 'row' },
-    h('button', { onclick: () => dupBlock(id) }, 'Duplicate'),
-    h('button', { className: 'danger', onclick: () => delBlock(id) }, 'Delete'),
-  ));
-  // moving one piece of a group moves the whole group (moveToPanel), so that's on the group
-  if (p && others.length && !g) out.push(h('div', { className: 'row' }, h('label', {}, 'Move to ',
-    h('select', { onchange: e => e.target.value && moveToPanel(id, e.target.value) },
-      h('option', { value: '' }, 'another panel…'), others.map(o => h('option', { value: o.id }, boxName(o)))))));
-
-  // the raw HTML, for anything the fields above don't cover
+  const L = MK.px(MK.styleGet(el, 'left')) ?? (pcs ? Math.round(parseFloat(pcs.left)) : 0);
+  const T = p ? Math.round(b.rel) : (MK.px(MK.styleGet(el, 'top')) ?? 0);
+  const W = pcs ? Math.round(parseFloat(pcs.width)) : null, H = pcs ? Math.round(parseFloat(pcs.height)) : null;
+  const s0 = slotsOf(el)[0], t0 = s0 && s0.dataset.lc, sen0 = s0 && s0.dataset.sensor;
+  const isTap = t0 === 'button' && nSlots === 1;
+  const what = (el.dataset.el ? `${EL_KIND[el.dataset.el]}${sen0 ? ' · ' + sen0 : ''}` : s0 ? `${SLOT_KIND[t0] || t0}${sen0 ? ' · ' + sen0 : ''}` : 'Fixed text or shape') + (p ? '' : ' · outside the panels');
+  const own = elSection(el, upd);
+  const showsSum = isTap ? describe(b).replace(/^Tap: /, '') : sen0 ? sensorWords(sen0)
+    : s0 && ['text', 'label'].includes(t0) ? s0.textContent.trim().slice(0, 24) : '';
+  // the raw HTML, for anything the fields don't cover
   const ta = h('textarea', { value: b.html, spellcheck: false });
-  out.push(h('details', {}, h('summary', {}, 'HTML'), ta,
-    h('div', { className: 'row' }, h('button', { className: 'small', onclick: () => {
-      const e = MK.toEl(ta.value);
-      if (!e) return alert('That isn\'t an element.');
-      edit(() => { b.html = e.outerHTML; });
-    } }, 'Apply'))));
-  return out;
+  return [
+    ph(describe(b), what,
+      h('button', { onclick: () => dupBlock(id) }, 'Duplicate'),
+      // moving one piece of a group moves the whole group (moveToPanel), so that's on the group
+      p && others.length && !g ? h('select', { title: 'Move it to another panel', onchange: e => e.target.value && moveToPanel(id, e.target.value) },
+        h('option', { value: '' }, 'Move to…'), others.map(o => h('option', { value: o.id }, boxName(o)))) : '',
+      h('button', { className: 'danger', onclick: () => delBlock(id) }, 'Delete')),
+    sec('Place', `${L}, ${T}${W !== null ? ` · ${W} × ${H}` : ''}`, true, place,
+      g ? h('p', { className: 'hint' }, 'Part of ', h('button', { className: 'link', onclick: () => select({ t: 'group', id }) }, groupName(g)),
+        '. Dragging and the arrow keys move just this element.') : ''),
+    own || '',
+    shows.length ? sec(isTap ? 'Tap action' : 'Shows', showsSum, true, shows) : '',
+    g ? '' : tapSec([b], key('tap')),
+    sec('HTML', 'for anything else', false, ta,
+      h('div', { className: 'row' }, h('button', { className: 'small', onclick: () => {
+        const e = MK.toEl(ta.value);
+        if (!e) return alert('That isn\'t an element.');
+        edit(() => { b.html = e.outerHTML; });
+      } }, 'Apply'))),
+  ];
 }
 function dupBlock(id) {
   const f = findBlock(id);
@@ -1569,24 +1811,68 @@ function moveToPanel(id, pid) {
 }
 
 // ---------- library ----------
+// two tabs: the panel library (maker\library.html, by size) and the panels already on your pages (by page)
+S.libTab = 'lib';
 function openLibrary() {
+  document.querySelectorAll('#libTabs button').forEach(b => b.onclick = () => { S.libTab = b.dataset.src; libraryList(); });
+  libraryList();
+  $('#library').showModal();
+}
+// Small: half width; Medium: full width, about as tall as a small one; Large: taller
+function libSize(p) {
+  if (boxOf(p).w < 900) return 'Small';
+  return p.height <= 560 ? 'Medium' : 'Large';
+}
+// the library's sections already say the size: keep only other words, e.g. MUSIC (ART)
+const libName = p => (p.name || '').replace(/\s*\((SMALL|MEDIUM|LARGE|FULL)\)/i, '');
+// a small live picture of a saved panel: the panel alone on a page, scaled down and cropped to its box
+const THUMB_H = 64;
+function libThumb(src, p) {
+  const box = boxOf(p), k = THUMB_H / p.height;
+  const one = Object.assign({}, src, { panels: [Object.assign({}, p, { gap: 60, beside: false })] });
+  const f = h('iframe', { tabIndex: -1, loading: 'lazy', scrolling: 'no' });
+  const html = MK.write(one);
+  f.srcdoc = MK.withBase(html);
+  // the stage's full size: a page fits its stage to the window, so anything smaller would shrink it again
+  const sh = +((html.match(/id="stage"[^>]*data-height="(\d+)"/) || [])[1] || 3840);
+  f.style.cssText = `width:1100px; height:${sh}px; transform:scale(${k});`
+    + `margin:${-60 * k}px 0 0 ${-box.x * k}px`;
+  return h('span', { className: 'thumb', style: `width:${Math.round(box.w * k)}px; height:${THUMB_H}px` }, f);
+}
+function libraryList() {
   const list = $('#libList');
   list.innerHTML = '';
-  // the saved panels first, then each page's
-  const srcs = (S.saved_lib ? [S.saved_lib] : []).concat(S.library);
-  for (const src of srcs) {
-    if (!src.panels.length) continue;
-    const saved = src === S.saved_lib;
-    list.append(h('h4', {}, saved ? 'Saved panels' : src.file));
-    for (const p of src.panels) {
-      const acc = (MK.accents(src.css).find(a => p.html.includes(a.name)) || {}).color;
-      const add = h('button', { className: 'lib', style: `--sw:${acc || '#555'}`, onclick: () => { addFromLibrary(src, p); $('#library').close(); } },
-        short(p.name), h('span', { className: 'hint' }, `${Math.round(boxOf(p).w)}×${Math.round(p.height)}`));
-      list.append(saved ? h('span', { className: 'libsaved' }, add,
-        h('button', { className: 'small danger', title: 'Remove it from Saved panels', onclick: () => unsaveFromLibrary(p) }, '×')) : add);
+  document.querySelectorAll('#libTabs button').forEach(b => b.classList.toggle('on', b.dataset.src === S.libTab));
+  const button = (src, p, saved) => {
+    const acc = (MK.accents(src.css).find(a => p.html.includes(a.name)) || {}).color;
+    const add = h('button', { className: 'lib' + (saved ? ' withthumb' : ''), style: `--sw:${acc || '#555'}`,
+      onclick: () => { addFromLibrary(src, p); $('#library').close(); } },
+      ...(saved ? [libThumb(src, p)] : []),
+      saved ? libName(p) : short(p.name),
+      h('span', { className: 'hint' }, `${Math.round(boxOf(p).w)}×${Math.round(p.height)}`));
+    return saved ? h('span', { className: 'libsaved' }, add,
+      h('button', { className: 'small danger', title: 'Remove it from the panel library', onclick: () => unsaveFromLibrary(p) }, '×')) : add;
+  };
+  if (S.libTab === 'lib') {
+    const lib = S.saved_lib;
+    if (!lib || !lib.panels.length) {
+      list.append(h('p', { className: 'empty' }, 'No saved panels yet: use a panel\'s "Save as ready-made".'));
+      return;
+    }
+    for (const size of ['Small', 'Medium', 'Large']) {
+      const ps = lib.panels.filter(p => libSize(p) === size)
+        .sort((x, y) => libName(x).localeCompare(libName(y), undefined, { sensitivity: 'base' }));
+      if (!ps.length) continue;
+      list.append(h('h4', {}, size));
+      ps.forEach(p => list.append(button(lib, p, true)));
+    }
+  } else {
+    for (const src of S.library) {
+      if (!src.panels.length) continue;
+      list.append(h('h4', {}, src.file));
+      src.panels.forEach(p => list.append(button(src, p, false)));
     }
   }
-  $('#library').showModal();
 }
 // a panel box's left and width (small panels set their own; .panel's are 50 and 1000)
 function boxOf(p) {
@@ -1646,7 +1932,7 @@ async function unsaveFromLibrary(p) {
   lib.panels.splice(i, 1);
   lib.panels.forEach((q, j) => { q.gap = j ? 40 : 60; q.beside = false; });
   await writeSavedLib(lib, `Removed "${short(p.name)}" from Saved panels`);
-  openLibrary();
+  libraryList();
 }
 
 // ---------- files ----------
@@ -1728,9 +2014,25 @@ async function openDesign(file) {
   status('Opening…');
   S.page = await loadDesign(file);
   S.opened = file; S.sel = null; S.hist = []; S.fut = []; S.saved = JSON.stringify(S.page); lastGroup = null; renderTools();
-  $('#name').value = S.page.name;
+  S.name = S.page.name;
   await refreshPages();
   render();
+}
+// a page goes to maker\\backups\\ (the server moves it there) and out of the swipe order; then Home opens
+async function deletePage(f) {
+  const order = S.order.pages.filter(p => S.designs.includes(p));
+  if (order.length === 1 && order[0] === f) return alert('It\'s the only page in the swipe order: add another page first.');
+  if (!confirm(`Delete the page ${f.replace(/\.html$/, '')}? screens\\${f} moves to maker\\backups\\ ` +
+      `(copy it back to screens\\ to undo), and it leaves the swipe order. The screen keeps it until the next Install.`)) return;
+  let j;
+  try { j = await api('/api/delete', { file: f }); } catch (e) { return status('Delete failed: ' + e.message, 'bad'); }
+  S.library = S.library.filter(x => x.file !== f);
+  S.dirty = false; S.saved = null;
+  await refreshPages();
+  const next = S.order.pages.includes(S.order.default) ? S.order.default : S.order.pages[0] || S.designs[0];
+  S.opened = null;
+  if (next) await openDesign(next); else await newPage();
+  status(`Deleted ${f}: it's in ${j.kept}`);
 }
 async function newPage() {
   if (!okToLeave()) return;
@@ -1742,12 +2044,12 @@ async function newPage() {
   pg.pre = pg.pre.replace(/<!--[\s\S]*?-->/, '<!-- Made with the ResMon panel maker (python maker\\serve.py). -->')
     .replace(/<title>[\s\S]*?<\/title>/, `<title>ResMon - ${n}</title>`);
   S.page = pg; S.opened = null; S.sel = null; S.hist = []; S.fut = []; S.saved = null; lastGroup = null; renderTools();
-  $('#name').value = n;
+  S.name = n;
   await refreshPages();
   render();
 }
 async function save() {
-  const name = $('#name').value.trim();
+  const name = (S.name || '').trim();
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$/.test(name)) return alert('Use letters, numbers, - and _ for the name.');
   const file = name + '.html';
   if (file !== S.opened && S.designs.includes(file) && !confirm(`screens\\${file} exists. Replace it?`)) return;
@@ -1756,7 +2058,7 @@ async function save() {
   try {
     await api('/api/save', { name, html: MK.write(S.page) });
   } catch (e) { return status('Save failed: ' + e.message, 'bad'); }
-  S.page.file = file; S.page.name = name; S.opened = file; S.saved = JSON.stringify(S.page);
+  S.page.file = file; S.page.name = name; S.name = name; S.opened = file; S.saved = JSON.stringify(S.page);
   await refreshPages();
   await refreshLibrary(file);
   render({ keepInspector: true });
@@ -1848,7 +2150,8 @@ function renderStatus() {
   const tops = MK.tops(S.page), last = S.page.panels.length - 1;
   const bottom = last >= 0 ? tops[last] + S.page.panels[last].height : 0;
   if (bottom > PAGE_END) { el.textContent = `The last panel ends at ${Math.round(bottom)}: past ${PAGE_END}`; el.className = 'warn'; return; }
-  el.textContent = S.dirty ? 'Unsaved changes' : (S.opened ? 'Saved' : '');
+  const renamed = S.opened && S.name !== S.page.name;
+  el.textContent = S.dirty || renamed ? 'Unsaved changes' : (S.opened ? 'Saved' : '');
   el.className = '';
 }
 setInterval(renderStatus, 1000);
@@ -1867,6 +2170,8 @@ function render(opt) {
 function onKey(e) {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName) && e.target.ownerDocument === document;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+  if (e.key === 'Escape' && !$('#menu').hidden) { closeMenu(); $('#sw').focus(); return; }
+  if (e.key === 'Escape' && !$('#drawer').hidden && (e.target.closest?.('#drawer') || !S.sel)) { openAdd(false); $('#add').focus(); return; }
   if (typing) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
@@ -1884,15 +2189,20 @@ function onKey(e) {
 document.addEventListener('keydown', onKey);
 
 // ---------- wiring ----------
-$('#new').onclick = newPage;
+$('#sw').onclick = () => ($('#menu').hidden ? openMenu() : closeMenu());
+$('#new').onclick = () => { closeMenu(); newPage(); };
+$('#pageset').onclick = () => { closeMenu(); select(null); };
+$('#designs').onclick = () => { closeMenu(); openDesigns(); };
+document.addEventListener('mousedown', e => { if (!$('#menu').hidden && !e.target.closest('.switcher')) closeMenu(); });
+$('#add').onclick = () => openAdd();
+$('#drawerClose').onclick = () => { openAdd(false); $('#add').focus(); };
+$('#find').oninput = renderTools;
 $('#save').onclick = save;
 $('#install').onclick = install;
-$('#designs').onclick = openDesigns;
 $('#designForm').onsubmit = saveDesign;
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
-$('#addpanel').onclick = () => S.page && openLibrary();
-$('#newpanel').onclick = newPanel;
+document.querySelectorAll('#tapview button').forEach(b => { b.onclick = () => setTapView(+b.dataset.v); });
 $('#zin').onclick = () => { S.zoom = Math.min(1, +(S.zoom + 0.05).toFixed(2)); localStorage.setItem('mk-zoom', S.zoom); sizePreview(); };
 $('#zout').onclick = () => { S.zoom = Math.max(0.1, +(S.zoom - 0.05).toFixed(2)); localStorage.setItem('mk-zoom', S.zoom); sizePreview(); };
 document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });

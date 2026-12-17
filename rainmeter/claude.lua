@@ -68,7 +68,10 @@ function Update()
   local s = f and f:read('*a') or ''
   if f then f:close() end
   local now = os.time()
-  if FETCH > 0 and now >= NEXT then
+  -- every page has its own copy of this measure and a swipe loads a fresh one, so the schedule goes by the last
+  -- fetch saved in the file (any page's), not just this page's own; after a 429 it also waits until retry_at
+  local last, wait = num(s, 'fetched') or 0, num(s, 'retry_at') or 0
+  if FETCH > 0 and now >= NEXT and now >= last + FETCH * 60 - 5 and now >= wait then
     NEXT = now + FETCH * 60
     SKIN:Bang('!CommandMeasure', 'mClaudeFetch', 'Run')   -- its FinishAction updates this measure again
   end

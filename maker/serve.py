@@ -2,11 +2,12 @@
 
     python maker\\serve.py            (then use the browser tab it opens; Ctrl+C here to stop)
 
-Serves the ResMon folder on http://127.0.0.1:8765 (this PC only) and does what a browser page can't:
+Serves the ResMon folder on http://127.0.0.1:8766 (this PC only) and does what a browser page can't:
   GET  /api/pages      the designs in screens\\ and the swipe order in pages.txt
   POST /api/save       {name, html}: writes screens\\<name>.html (the old version goes to maker\\backups\\ first)
   POST /api/library    {html}: writes maker\\library.html, the saved ready-made panels (old version to maker\\backups\\)
   POST /api/order      {pages, default}: rewrites the page list in pages.txt, keeping its comments
+  POST /api/delete     {file}: moves screens\\<file> to maker\\backups\\ and takes it out of pages.txt
   POST /api/install    runs install-skin.ps1 and returns its output
   GET  /api/designs        the saved Designs (designs\\<name>.json: snapshots of every page, the order and start page)
   POST /api/design/save    {name}: saves the current setup as a Design
@@ -26,12 +27,13 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import designs  # noqa: E402   (Designs: maker\\designs.py)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCREENS = os.path.join(ROOT, "screens")
 PAGES_TXT = os.path.join(ROOT, "pages.txt")
 BACKUPS = os.path.join(ROOT, "maker", "backups")
 LIBRARY = os.path.join(ROOT, "maker", "library.html")
-PORT = 8765
+PORT = 8766
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$")
 
 
@@ -123,6 +125,22 @@ class Handler(SimpleHTTPRequestHandler):
                 default = None
             write_order(pages, default)
             return self.reply({"ok": True, "pages": pages, "default": default})
+        if path == "/api/delete":
+            # a page goes to maker\\backups\\ (so it can be put back), and out of the swipe order
+            f = req.get("file", "")
+            src = os.path.join(SCREENS, f)
+            if not f.endswith(".html") or not NAME.match(f[:-5]) or f == "settings.html" or not os.path.isfile(src):
+                return self.reply({"error": "no such page"}, 400)
+            pages, default = read_order()
+            rest = [p for p in pages if p != f]
+            if f in pages and not rest:
+                return self.reply({"error": "it's the only page in the swipe order"}, 400)
+            os.makedirs(BACKUPS, exist_ok=True)
+            kept = os.path.join(BACKUPS, f"{f[:-5]}-deleted-{time.strftime('%Y%m%d-%H%M%S')}.html")
+            shutil.move(src, kept)
+            if f in pages:
+                write_order(rest, default if default in rest else rest[0])
+            return self.reply({"ok": True, "kept": os.path.relpath(kept, ROOT)})
         if path in ("/api/design/save", "/api/design/load", "/api/design/delete"):
             name = req.get("name", "")
             try:
@@ -137,12 +155,24 @@ class Handler(SimpleHTTPRequestHandler):
             r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                                 os.path.join(ROOT, "install-skin.ps1")], cwd=ROOT, capture_output=True, text=True,
                                encoding="utf-8", errors="replace")
-            return self.reply({"ok": r.returncode == 0, "log": (r.stdout + r.stderr)[-20000:]})
+            log = (r.stdout + r.stderr)[-20000:]
+            if r.returncode:   # say how it ended, so a failure with no output can still be told apart
+                log += f"\ninstall-skin.ps1 exited with code {r.returncode} (0x{r.returncode & 0xFFFFFFFF:08X})"
+            return self.reply({"ok": r.returncode == 0, "log": log})
         return self.reply({"error": "not found"}, 404)
 
 
 if __name__ == "__main__":
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    # 8766, or the next free port if another program has it (the write check above follows PORT)
+    for PORT in range(PORT, PORT + 10):
+        try:
+            # no address reuse: on Windows it would let us share a port another program is listening on
+            srv = type("Server", (ThreadingHTTPServer,), {"allow_reuse_address": False})(("127.0.0.1", PORT), Handler)
+            break
+        except OSError:
+            continue
+    else:
+        sys.exit("Panel maker: ports 8766-8775 are all in use")
     url = f"http://127.0.0.1:{PORT}/maker/"
     print(f"Panel maker: {url}  (Ctrl+C to stop)")
     if "--no-browser" not in sys.argv:

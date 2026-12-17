@@ -147,13 +147,19 @@ function Get-HiResArt([string]$title, [string]$artist, [string]$album) {
     $term = [uri]::EscapeDataString($artist + ' ' + $title)
     $r = Invoke-RestMethod "https://itunes.apple.com/search?term=$term&entity=song&limit=15" -TimeoutSec 6
     $norm = { param($x) ($x.ToLower() -replace '[^a-z0-9]+', ' ').Trim() }
-    $a = & $norm $artist; $al = & $norm $album; $t = & $norm $title
+    # artists as a sorted set of names: "A & B", "A and B", "B feat. A" and "A x B" all read the same
+    $names = { param($x)
+      $parts = $x.ToLower() -replace '\s*(&|,|\+|\band\b|\bfeat\.?|\bft\.?|\bwith\b|\bx\b)\s*', '|' -split '\|'
+      ($parts | ForEach-Object { ($_ -replace '[^a-z0-9]+', ' ').Trim() } | Where-Object { $_ } | Sort-Object -Unique) -join '|' }
+    # a single's album "Song (From Film: Soundtrack)" is really the film's album
+    $album = $album -replace '^.*?\((?:from|taken from)\s+"?([^:"\)]+)"?.*$', '$1'
+    $a = & $norm $artist; $an = & $names $artist; $al = & $norm $album; $t = & $norm $title
     $best = $null; $bestScore = 0
     foreach ($x in $r.results) {
       $s = 0
       $xa = & $norm $x.artistName; $xc = & $norm $x.collectionName; $xt = & $norm $x.trackName
-      if ($xa -eq $a) { $s += 4 } elseif ($a -and ($xa.Contains($a) -or $a.Contains($xa))) { $s += 2 }
-      if ($al -and $xc -eq $al) { $s += 3 } elseif ($al -and $xc -and ($xc.StartsWith($al) -or $al.StartsWith($xc))) { $s += 2 }
+      if ($xa -eq $a -or (& $names $x.artistName) -eq $an) { $s += 4 } elseif ($a -and ($xa.Contains($a) -or $a.Contains($xa))) { $s += 2 }
+      if ($al -and $xc -eq $al) { $s += 3 } elseif ($al -and $xc -and ($xc.StartsWith($al) -or $al.StartsWith($xc) -or $xc.Contains($al) -or $al.Contains($xc))) { $s += 2 }
       if ($xt -eq $t) { $s += 1 }
       if ($s -gt $bestScore) { $best = $x; $bestScore = $s }
     }

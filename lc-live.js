@@ -18,7 +18,8 @@
        opens over the panels below (see the README)
      data-in="<group>" on elements + data-tap="<group>" on another: a tap on that one shows, hides or toggles
        (data-tap-do="show|hide|toggle", default toggle) the group's elements, and puts them back after
-       data-tap-seconds (0 or none: they stay). A group starts hidden unless every tap on it hides it. */
+       data-tap-seconds (0 or none: they stay). A group starts hidden unless every tap on it hides it, or a tap
+       on it has data-tap-start="shown" (two taps on one spot, one on each group, swap two groups). */
 (function () {
   'use strict';
   const num = (v, d) => (v === undefined || v === '' || isNaN(+v) ? d : +v);
@@ -398,7 +399,8 @@
   const tapNames = () => [...new Set([...document.querySelectorAll('[data-in]')].map(e => e.dataset.in).filter(Boolean))];
   const tapMembers = n => [...document.querySelectorAll('[data-in]')].filter(e => e.dataset.in === n);
   const tapsOn = n => [...document.querySelectorAll('[data-tap]')].filter(e => e.dataset.tap === n);
-  const startsShown = n => tapsOn(n).every(e => e.dataset.tapDo === 'hide');   // (a group no tap acts on shows)
+  const startsShown = n => tapsOn(n).every(e => e.dataset.tapDo === 'hide')   // (a group no tap acts on shows)
+    || tapsOn(n).some(e => e.dataset.tapStart === 'shown');
   // the slots the skin draws as meters (their order: build_skin.py's meter numbers)
   const METER_SEL = '[data-lc="arc"],[data-lc="bar"],[data-lc="slider"],[data-lc="chart"],[data-lc="icon"],[data-lc="image"][data-sensor],[data-lc="button"],[data-lc="visualizer"],[data-lc="marker"],[data-lc="toggle"]';
   // static pieces on a live picture (album art: a title, the circles behind buttons) would be drawn under it, as
@@ -559,14 +561,16 @@
     });
   }
   // tap groups, as on the screen: a tap on a data-tap element shows, hides or toggles its group, and after
-  // data-tap-seconds it goes back to how it started. The Panel Maker (data-no-taps) shows every group, to edit it.
+  // data-tap-seconds it goes back to how it started. The Panel Maker (data-no-taps) takes no taps: it shows each
+  // group as it starts (data-no-taps="1"), as after its tap (="2"), or every group (no value).
   const noTaps = document.documentElement.hasAttribute('data-no-taps');
+  const tapView = document.documentElement.getAttribute('data-no-taps');
   const tapState = {}, tapTimer = {};
   const setTap = (n, on) => {
     tapState[n] = on;
-    tapMembers(n).forEach(e => { e.style.visibility = on || noTaps ? '' : 'hidden'; });
+    tapMembers(n).forEach(e => { e.style.visibility = on || (noTaps && !tapView) ? '' : 'hidden'; });
   };
-  tapNames().forEach(n => setTap(n, startsShown(n)));
+  tapNames().forEach(n => setTap(n, tapView === '2' ? !startsShown(n) : startsShown(n)));
   if (!noTaps && document.querySelector('[data-tap]')) {
     document.addEventListener('click', e => {
       const hit = [...document.querySelectorAll('[data-tap]')].filter(t => {

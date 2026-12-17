@@ -177,6 +177,13 @@ Windows time zone id). The tap area is in the page's HTML:
 (`data-tz` is only used if the time zone data can't be read).
 `data-tz` is the zone's hours from UTC, used without daylight saving (Argentina has none). On a page with this
 area, every clock and date measure follows the `ClockTZ` variable.
+A clock with no room for the city on its day line (the Panel Maker's medium and small Clock panels) puts it
+in a text slot of its own, `data-sensor="TZ_CITY"`: empty in local time, the city while the tap shows it. On a page
+with that slot, the day line keeps just the day.
+
+**Tap to open a page**: `<div data-lc="button" data-action="page" data-page="weather.html">` opens that page
+on a tap (the medium Weather panel's left side does this). A swipe that starts there still changes the page. The
+page has to be in the swipe order (`pages.txt`); if it isn't, the builder warns and leaves the tap out.
 
 ### Automatic gaming page
 
@@ -322,8 +329,10 @@ New slot options this page uses:
 - Tap groups: `data-in="<group>"` on the elements that come and go (letters, digits and `_`), and
   `data-tap="<group>"` on the element you tap, with `data-tap-do="toggle|show|hide"` (default toggle) and
   `data-tap-seconds="5"` (after that it goes back to how it started; none or 0: it stays). A group starts hidden
-  unless every tap on it hides it. A tap on one of the group's own buttons starts the seconds again. The Panel
-  Maker sets these in an element's (or a ready-made group's) "Tap" fields, and shows every group to edit it. Saved
+  unless every tap on it hides it, or a tap on it has `data-tap-start="shown"`. Two taps on the same spot, one on
+  each of two groups (one of them starting shown), swap the groups: Saved panels' WEATHER (MEDIUM) swaps its next
+  days for the next hours for 10 s when you tap the right side. A tap on one of the group's own buttons starts the seconds again. The Panel
+  Maker sets these in an element's (or a ready-made group's) "Tap" fields. Its "Taps" switch (top right of the preview) shows every group as it starts (1) or as after its tap (2), so swapped groups don't sit on top of each other; picking a hidden element in the list switches it. Saved
   panels' MUSIC (ART) uses one: the controls show for 5 s when you tap the album art.
 - Static pieces placed on a live picture (a title, the circles behind buttons on the album art) are drawn over
   the picture by the skin, as their own layer, instead of into the background under it.
@@ -406,6 +415,50 @@ address and the setup file stay on your PC: none of them is in the skin or its p
 [Lucide](https://lucide.dev) (ISC licence, `rainmeter/icons/LICENSE-lucide.txt`), drawn white by the builder and
 coloured by the skin.
 
+### Home Assistant tiles (optional)
+
+`screens\smarthome.html` shows Home Assistant entities and switches them on a tap: three climate tiles (name, room
+temperature, an on/off switch) and two light tiles (name, switch). The page only names tiles by number (`HA1_…` to `HA5_…`); which
+entity each one is stays in a setup file on your PC, `ha-tiles.ini` (next to the other data files, never
+committed or packaged):
+
+```ini
+; the address, unless monitor-input.ini already has it
+[HomeAssistant]
+Url=http://homeassistant.local:8123
+
+[1]
+Entity=climate.living_room
+Name=Living room
+
+[4]
+Entity=switch.porch_light
+Name=Porch light
+```
+
+It uses the same `HA_TOKEN` as the input buttons. `rainmeter/ha.ps1` reads the entities every 30 s and saves them
+to `ha-states.txt`; `rainmeter/ha.lua` shows them. For each tile `<n>`:
+
+| Key | Shows |
+|---|---|
+| `HA<n>_NAME` | `Name=`, else the entity's own name |
+| `HA<n>_STATE` | `On`, `Off`, or a climate's mode (`Cool`, `Heat`, `Auto`, `Dry`, `Fan`); `--` when unavailable |
+| `HA<n>_ON` | 1 on, 0 off: use it in a bar with `data-max="1"` as an on/off strip, or a switch (a one-segment bar with `data-radius` over a drawn track: see `screens/smarthome.html`) |
+| `HA<n>_TEMP`, `HA<n>_SET` | a climate's room temperature and its target |
+
+A tap on a `data-lc="button"` with `data-action="ha" data-tile="<n>"` switches that tile: `toggle` for a
+switch, light, fan or input_boolean, `turn_on`/`turn_off` for a climate. The strip changes at once, and the rest
+follows when Home Assistant answers. A swipe that starts on a tile still changes the page.
+
+Add `data-delta="1"` or `data-delta="-1"` to such a button to make it a climate's **+** or **−**: a tap moves the
+target temperature by the thermostat's own step (`target_temp_step`; else 0.5 °C or 1 °F), within its
+`min_temp`..`max_temp`. The new target shows at once, and taps in quick succession go to Home Assistant as one
+change about a second after the last. Put the + / − after the tile's own tap area in the page, so they sit on top
+of it (the Panel Maker's climate row does).
+
+In the panel maker, the Add list's **Home Assistant** section has a climate row, a switch tile and their single
+pieces for tiles 1 to 6; a tap area's tile number can be changed in its properties.
+
 Notes on the skin:
 - Rainmeter isn't DPI-aware, so it works in the screen's scaled size and Windows stretches it to fill. Keep the
   Y70 at **100 %** scaling (Settings > System > Display): the skin is then built at the full 1100×3840 and is
@@ -436,25 +489,35 @@ folder (it needs Python):
 python maker\serve.py
 ```
 
-It opens `http://127.0.0.1:8765/maker/`, served only to this PC. Stop it with Ctrl+C in that window.
+It opens `http://127.0.0.1:8766/maker/` (or the next free port, if another program has 8766), served only to this PC. Stop it with Ctrl+C in that window.
 
-- **Pages** (top left) lists every page in `screens\`, numbered in swipe order. Click one to open it, or start a
-  **New page**. Drag the pages to reorder them. **Show** puts a page in the swipe order, and **Home** picks the page
-  shown when Rainmeter starts. These changes go straight into `pages.txt`. Settings has no number: you open it by
-  swiping up.
-- **Panels** are listed below the pages. Drag them to reorder, and they restack with their gaps. The selected
-  panel's properties show under the list: name, background, edge colour and width, accent colour, height and gap.
+- **The page menu** (top left, the open page's name) lists every page in `screens\`, numbered in swipe order. Click
+  one to open it. Drag the pages to reorder them (that goes straight into `pages.txt`). Hidden pages and Settings,
+  which you open by swiping up, are listed under them. The menu also has **New page**, **Page settings** and
+  **Designs…**. Page settings (also shown when nothing is picked) has the page's **Name** (its file name; Save to
+  use it), **Show** (in the swipe order or not), **Home** (the page shown when Rainmeter starts) and **Delete page**.
+- **The outline** (left) lists the open page's panels, with their size, and under the picked panel what's in it, by
+  what each piece shows ("CPU temperature", "Tap: opens weather"). Drag panels to reorder them; they restack with
+  their gaps.
+- **Properties** (right) show what's picked: its name and what it is at the top, with Duplicate, Move to and Delete,
+  then folding sections. A panel has *Place* (height, gap, beside, move), *Look* (name, accent, background, edge) and
+  *Expands on a tap*. An element has *Place*, *Shows* (sensor, sample, font, colours, warning), *Show or hide on a
+  tap* and *HTML*. A closed section shows a summary of its values.
 - **Panel sizes**: a *full* panel spans the page (1000 px wide, as tall as its content). A *small* panel is about a
   quarter of that (480×480), and two sit side by side in a row (x 50 and 570); a *medium* panel would be two small
   ones side by side. A small panel's **Beside** box puts it in the row of the panel before it, and **Move left** /
   **Move right** move it to the other side of its row, swapping with the small panel already there.
-- **+ New panel** adds an empty frame below the selected panel. **Load panel design** copies a ready-made panel (one you saved, or one from
-  any of your pages) with the styles it needs. Where the page you're editing styles a class differently, the copy's
-  class gets renamed (`stat` → `stat-weather`), so neither look changes.
-- **The Add toolbar** (next to Pages) has ready-made items, with styles taken from the pages:
+- **+ Add** (under the preview) opens a drawer with everything you can add, and a search box ("temp", "clock",
+  "fan"). It says where things go: the picked panel, or a new one at the end. *Basics* are single elements (below).
+  *Panels* has **Empty panel** (a frame below the picked panel), **Saved panel…** (the panels you saved with *Save as
+  ready-made*, under Small, Medium and Large) and **From a page…** (a copy of a panel on one of your pages). A copied
+  panel brings the styles it needs; where the page you're editing styles a class differently, the copy's class gets
+  renamed (`stat` → `stat-weather`), so neither look changes. *Ready-made* has the items below.
+- **Ready-made items** (in + Add), with styles taken from the pages:
   - **CPU**, **GPU**, **Memory**, **Network**: the name (a "CPU" title with the processor's model beside it),
-    temperature, load, power, clock, fans, RAM, VRAM, download and upload, as *Value* (caption, number and unit),
-    *Bar*, *Arc*, *Temp + load* (the two gauges on the home page), *History* (a chart) or *Value + chart*.
+    temperature, load, power, clock, fans, RAM, VRAM, download and upload, as *Value* (a Sensor value with its label
+    above), *Bar*, *Gauge*, *Gauge + load* (the temperature gauge with load inside, as on the home page), *History* (a
+    chart) or *Value + chart*.
   - **Time**: the clock, day and date together as on the home page, or the clock (large, with seconds, small), the day
     and the date on their own. *Day → Week* is a MON ... SUN strip with today in a highlight colour and bold; set
     the colour and weight in the element's *Today* fields.
@@ -463,30 +526,45 @@ It opens `http://127.0.0.1:8765/maker/`, served only to this PC. Stop it with Ct
   - **Gaming**: the Steam banner, game name, playtime, achievements and the framerate (large, value or history).
   - **Music**: titles (with the player's name), cover art, track, progress, controls, volume and output, spectrum and
     recently played.
-  - **Claude**: your Claude plan usage: the current session (5-hour) and this week, as *Value*, *Bar*, *Arc* or
+  - **Claude**: your Claude plan usage: the current session (5-hour) and this week, as *Value*, *Bar*, *Gauge* or
     *Two arcs*, plus when each resets (time left or the clock time) and how old the numbers are. *Bar + pace* adds a
     dot under the bar where usage would be if spread evenly over the window: past the dot, you're using it faster than
     it lasts. The forecast items show when each limit runs out at the current rate (*Runs out*: "in 2h 10m", a time,
     or "after reset") and the % it will reach by the reset (*At reset*, red from 100 %). See below.
 
-  An item goes into the selected panel (or a new panel named after its section) as a group: beside the last
+  *Value*, *Gauge* and *Gauge + load* go in as one element (see *Sensor value* and *Gauge* below). Any other item goes
+  into the selected panel (or a new panel named after its section) as a group: beside the last
   one if there's room, else underneath, and the panel grows to fit. Each piece of the group is a separate element, so
   you can still change any of it, but the group moves together (hold Alt to drag or nudge one piece alone). Select
   any piece to scale the whole group (*Scale %*, or −10 % / +10 %): positions, fonts, sizes and meter thickness all
   follow. *Ungroup* makes the pieces independent. The pieces share a `data-item` attribute.
-- **Elements**: while a panel is selected, the right side lists what's in it, with buttons to add a *Label* (fixed
-  text), *Title*, *Text* (a sensor's value, the clock or the date), *Bar*, *Arc*, *Chart* or *Divider*. Click an
-  element in the list or in the preview (click again on the same spot to pick what's underneath) and its properties
-  show below the list: sensor and format, sample value, colour, size, fill and warning threshold, and fixed text.
-  Drag it, or nudge it with the arrow keys (Shift: 10 px); duplicate, delete or move it to another panel. Esc goes
-  back to the panel. The *HTML* box covers anything else.
-- **Designs** (top bar) keeps snapshots of your whole setup: every page in `screens\` (shown or hidden), the swipe
+- **Elements**: + Add's *Basics* add a *Label* (fixed text), *Title*, *Sensor value*, *Bar*, *Gauge*, *Chart*,
+  *Divider* or *Tap area* to the picked panel. Click an element in the outline or in the
+  preview (a click picks its group, a double-click the element, and another click on the same spot what's underneath).
+  Drag it, or nudge it with the arrow keys (Shift: 10 px). Esc goes one level up. The *HTML* section covers anything
+  else. The *Taps* switch under the preview shows parts a tap shows or hides as they start or after the tap.
+- **Sensor value** (a Basic): a sensor's value (the clock and date too) with its unit and a label, as one element. Its
+  *Sensor value* section sets the *Label*: off, above, below, before or after the value, and its text. It also sets the
+  *Unit*, or *°C / °F* for a unit that follows the temperature setting. The value's own fields (sensor, font, colour,
+  warning, decimals) are under *Shows*. The unit, and a label after it, move with the value as it grows. A label that's
+  switched off keeps its text for when it's switched back on.
+- **Gauge** (a Basic): a round gauge with its value inside and a label in the gap, as one element. Its *Gauge*
+  section switches the *Value inside*, the *Label* and a *Second gauge* (a thinner ring inside, CPU load to start
+  with, with a label of its own) on or off. *Size* (in *Place*) scales the whole gauge. Each ring's sensor and colours
+  are under *Shows*. The parts are marked `data-el-part` inside a `data-el="gauge"` element (`data-el="value"` for a
+  Sensor value); the skin reads them like any other element.
+- **Tap area** (a Basic): an invisible area that acts on a tap. It starts over the whole panel; size it to
+  the part that should react. Its *Action* is *Open a page* (pick one from the swipe order) or *Second clock* (every
+  clock and date on the page shows the settings page's Second clock city for the *Seconds* you set). It shows in the
+  outline as "Tap: opens weather" or "Tap: second clock". A swipe that starts on it still changes the page.
+- **Designs…** (in the page menu) keeps snapshots of your whole setup: every page in `screens\` (shown or hidden), the swipe
   order, the start page and the pages the auto-switch opens (`autoswitch.json`). Name one and **Save current as
   Design**; **Load** puts a Design back (pages it doesn't have go to `maker\backups\`, and your current setup is saved
   first as `before-loading-<name>`, so a load can be undone by loading that), then offers to Install. **Export**
   downloads it as a JSON file, and **Delete** moves it to `maker\backups\`. Designs are kept in `designs\<name>.json`
   (not in git). Your settings (city, clock, theme) and Home Assistant tiles aren't part of a Design.
-- **Save** writes `screens\<name>.html`, keeping the previous version in `maker\backups\`, and **Install** runs `install-skin.ps1`. Undo and redo use Ctrl+Z and Ctrl+Y, and
+- **Save** writes `screens\<name>.html`, keeping the previous version in `maker\backups\`, and **Install** runs `install-skin.ps1`. **Delete page** (in Page settings) moves its file to `maker\backups\` and takes it out of
+  the swipe order; copy it back to `screens\` to undo. Undo and redo use Ctrl+Z and Ctrl+Y, and
   Ctrl+S saves.
 
 **Claude usage.** The skin fetches your session (5-hour) and weekly usage every 5 minutes with
