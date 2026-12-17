@@ -22,6 +22,8 @@ __pycache__/
 
 # panel maker: earlier versions of saved pages
 maker/backups/
+# panel maker: your saved Designs (snapshots of your pages)
+designs/
 
 # Claude plan usage (rainmeter/claude_usage.py)
 claude-usage.json

@@ -13,6 +13,7 @@
     <label class="file">screens\<input id="name" size="14" spellcheck="false" aria-label="Page name">.html</label>
     <button id="save" class="primary" title="Ctrl+S">Save</button>
     <button id="new">New page</button>
+    <button id="designs" title="Save, load or export a snapshot of all your pages">Designs</button>
   </div>
   <div class="grp">
     <button id="undo" title="Ctrl+Z">Undo</button>
@@ -47,6 +48,15 @@
   <div class="head">Add a ready-made panel <button class="small" data-close>Close</button></div>
   <p class="hint">Your saved panels (a panel's "Save as ready-made"), then the panels on your pages. It goes below the selected panel (or at the end); a small one goes beside it when that side is free.</p>
   <div id="libList"></div>
+</dialog>
+<dialog id="designsDlg">
+  <div class="head">Designs <button class="small" data-close>Close</button></div>
+  <p class="hint">A Design is a snapshot of all your pages: what's on them, which are shown, their order, the start page and the
+    auto-switch pages. Loading one replaces your pages with its own; your current ones are saved first as
+    "before-loading-…". Your settings (city, clock, theme) aren't part of it.</p>
+  <form id="designForm" class="designsave"><input id="designName" placeholder="Name, for example gaming-setup" spellcheck="false"
+    aria-label="Design name" maxlength="41"><button class="primary">Save current as Design</button></form>
+  <div id="designList"></div>
 </dialog>
 <dialog id="logDlg">
   <div class="head"><span id="logTitle">Install</span> <button class="small" data-close>Close</button></div>

@@ -1783,6 +1783,61 @@ async function install() {
   $('#install').disabled = false;
 }
 
+// ---------- Designs: snapshots of every page, the order, the start page and the auto-switch pages ----------
+// (maker\designs.py does the work; designs\<name>.json is also what Export downloads)
+async function openDesigns() {
+  await renderDesigns();
+  $('#designsDlg').showModal();
+  $('#designName').focus();
+}
+async function renderDesigns() {
+  const box = $('#designList');
+  let list;
+  try { list = (await api('/api/designs')).designs; } catch (e) { box.replaceChildren(h('p', { className: 'warn' }, 'Couldn\'t read the Designs: ' + e.message)); return; }
+  if (!list.length) { box.replaceChildren(h('p', { className: 'empty' }, 'No Designs yet. Name one above and save your current pages as it.')); return; }
+  const when = s => new Date(s).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  box.replaceChildren(...list.map(d => h('div', { className: 'design' + (d.name.startsWith('before-loading-') ? ' auto' : '') },
+    h('div', { className: 'nm' }, h('b', {}, d.name),
+      h('span', {}, `Saved ${when(d.saved)} · ${d.pages} pages, ${d.shown} shown`)),
+    h('button', { className: 'small', onclick: () => loadDesignSet(d) }, 'Load'),
+    h('a', { className: 'button', href: `/designs/${encodeURIComponent(d.name)}.json`, download: `${d.name}.json`, title: 'Download it as a JSON file' }, 'Export'),
+    h('button', { className: 'small danger', onclick: () => deleteDesign(d.name) }, 'Delete'))));
+}
+async function saveDesign(e) {
+  e.preventDefault();
+  const name = $('#designName').value.trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$/.test(name)) return alert('Use letters, numbers, - and _ for the name.');
+  const list = (await api('/api/designs')).designs;
+  if (list.some(d => d.name === name) && !confirm(`A Design called "${name}" exists. Replace it?`)) return;
+  if (S.dirty && !confirm('The open page has unsaved changes, and a Design keeps the saved pages. Save it as it is without them?')) return;
+  try { await api('/api/design/save', { name }); } catch (err) { return status('Design not saved: ' + err.message, 'bad'); }
+  $('#designName').value = '';
+  status(`Saved the Design ${name}`);
+  renderDesigns();
+}
+async function loadDesignSet(d) {
+  if (!okToLeave()) return;
+  if (!confirm(`Load the Design "${d.name}"? Your pages in screens\\ are replaced by its ${d.pages} pages. ` +
+      `The current setup is saved first as the Design "before-loading-${d.name}".`)) return;
+  let j;
+  try { j = await api('/api/design/load', { name: d.name }); } catch (err) { return status('Design not loaded: ' + err.message, 'bad'); }
+  S.dirty = false; S.saved = null; S.opened = null;
+  await refreshPages();
+  S.library = S.library.filter(x => S.designs.includes(x.file));   // pages the Design didn't have are gone
+  await refreshLibrary();
+  const start = j.default || S.order.pages[0] || S.designs[0];
+  if (start) await openDesign(start); else await newPage();
+  status(`Loaded the Design ${d.name}`);
+  renderDesigns();
+  if (confirm('Install it on the screen now?')) { $('#designsDlg').close(); install(); }
+}
+async function deleteDesign(name) {
+  if (!confirm(`Delete the Design "${name}"? It moves to maker\\backups\\.`)) return;
+  try { await api('/api/design/delete', { name }); } catch (err) { return status('Design not deleted: ' + err.message, 'bad'); }
+  status(`Deleted the Design ${name}`);
+  renderDesigns();
+}
+
 // ---------- status / render ----------
 let statusMsg = null;
 function status(msg, cls) { statusMsg = msg ? { msg, cls, at: Date.now() } : null; renderStatus(); }
@@ -1832,6 +1887,8 @@ document.addEventListener('keydown', onKey);
 $('#new').onclick = newPage;
 $('#save').onclick = save;
 $('#install').onclick = install;
+$('#designs').onclick = openDesigns;
+$('#designForm').onsubmit = saveDesign;
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
 $('#addpanel').onclick = () => S.page && openLibrary();

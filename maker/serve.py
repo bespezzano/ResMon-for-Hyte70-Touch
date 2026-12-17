@@ -8,6 +8,11 @@ Serves the ResMon folder on http://127.0.0.1:8765 (this PC only) and does what a
   POST /api/library    {html}: writes maker\\library.html, the saved ready-made panels (old version to maker\\backups\\)
   POST /api/order      {pages, default}: rewrites the page list in pages.txt, keeping its comments
   POST /api/install    runs install-skin.ps1 and returns its output
+  GET  /api/designs        the saved Designs (designs\\<name>.json: snapshots of every page, the order and start page)
+  POST /api/design/save    {name}: saves the current setup as a Design
+  POST /api/design/load    {name}: puts a Design back (the current setup is saved first as "before-loading-<name>")
+  POST /api/design/delete  {name}: moves a Design to maker\\backups\\
+  A Design is exported by downloading /designs/<name>.json.
 """
 import json
 import os
@@ -19,6 +24,8 @@ import time
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import designs  # noqa: E402   (Designs: maker\\designs.py)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCREENS = os.path.join(ROOT, "screens")
 PAGES_TXT = os.path.join(ROOT, "pages.txt")
@@ -29,27 +36,11 @@ NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$")
 
 
 def read_order():
-    pages, default = [], None
-    if os.path.exists(PAGES_TXT):
-        for line in open(PAGES_TXT, encoding="utf-8"):
-            s = line.strip()
-            if not s or s.startswith("#"):
-                continue
-            m = re.match(r"^default\s*=\s*(.+)$", s)
-            if m:
-                default = m.group(1).strip()
-            else:
-                pages.append(s)
-    return pages, default
+    return designs.read_order(ROOT)
 
 
 def write_order(pages, default):
-    head = []
-    if os.path.exists(PAGES_TXT):
-        head = [l.rstrip("\r\n") for l in open(PAGES_TXT, encoding="utf-8") if l.startswith("#")]
-    lines = head + ([f"default={default}"] if default else []) + pages
-    with open(PAGES_TXT, "w", encoding="utf-8", newline="\r\n") as f:
-        f.write("\n".join(lines) + "\n")
+    designs.write_order(ROOT, pages, default)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -74,14 +65,16 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split("?")[0] == "/api/pages":
-            designs = []
+            files = []
             for fn in sorted(os.listdir(SCREENS)):
                 if fn.endswith(".html"):
                     txt = open(os.path.join(SCREENS, fn), encoding="utf-8").read()
                     if 'id="stage"' in txt:
-                        designs.append(fn)
+                        files.append(fn)
             pages, default = read_order()
-            return self.reply({"designs": designs, "pages": pages, "default": default})
+            return self.reply({"designs": files, "pages": pages, "default": default})
+        if self.path.split("?")[0] == "/api/designs":
+            return self.reply({"designs": designs.list_designs(ROOT)})
         if self.path in ("/", "/maker"):
             self.send_response(302)
             self.send_header("Location", "/maker/")
@@ -130,6 +123,16 @@ class Handler(SimpleHTTPRequestHandler):
                 default = None
             write_order(pages, default)
             return self.reply({"ok": True, "pages": pages, "default": default})
+        if path in ("/api/design/save", "/api/design/load", "/api/design/delete"):
+            name = req.get("name", "")
+            try:
+                if path.endswith("save"):
+                    return self.reply({"ok": True, "design": designs.save_design(ROOT, name)})
+                if path.endswith("load"):
+                    return self.reply({"ok": True, **designs.load_design(ROOT, name)})
+                return self.reply({"ok": True, "kept": designs.delete_design(ROOT, name)})
+            except ValueError as e:
+                return self.reply({"error": str(e)}, 400)
         if path == "/api/install":
             r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                                 os.path.join(ROOT, "install-skin.ps1")], cwd=ROOT, capture_output=True, text=True,

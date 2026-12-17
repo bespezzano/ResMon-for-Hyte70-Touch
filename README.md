@@ -480,6 +480,12 @@ It opens `http://127.0.0.1:8765/maker/`, served only to this PC. Stop it with Ct
   show below the list: sensor and format, sample value, colour, size, fill and warning threshold, and fixed text.
   Drag it, or nudge it with the arrow keys (Shift: 10 px); duplicate, delete or move it to another panel. Esc goes
   back to the panel. The *HTML* box covers anything else.
+- **Designs** (top bar) keeps snapshots of your whole setup: every page in `screens\` (shown or hidden), the swipe
+  order, the start page and the pages the auto-switch opens (`autoswitch.json`). Name one and **Save current as
+  Design**; **Load** puts a Design back (pages it doesn't have go to `maker\backups\`, and your current setup is saved
+  first as `before-loading-<name>`, so a load can be undone by loading that), then offers to Install. **Export**
+  downloads it as a JSON file, and **Delete** moves it to `maker\backups\`. Designs are kept in `designs\<name>.json`
+  (not in git). Your settings (city, clock, theme) and Home Assistant tiles aren't part of a Design.
 - **Save** writes `screens\<name>.html`, keeping the previous version in `maker\backups\`, and **Install** runs `install-skin.ps1`. Undo and redo use Ctrl+Z and Ctrl+Y, and
   Ctrl+S saves.
 
